@@ -61,6 +61,7 @@
     { "path": "./packages/bluetemberg-skills-payload-blocks", "platforms": ["claude-marketplace"] },
     { "path": "./packages/bluetemberg-skills-payload-cache-revalidation", "platforms": ["claude-marketplace"] },
     { "path": "./packages/bluetemberg-skills-payload-migrations", "platforms": ["claude-marketplace"] },
+    { "path": "./packages/bluetemberg-skills-payload-read-write-traps", "platforms": ["claude-marketplace"] },
     { "path": "./packages/bluetemberg-skills-pr-review-loop", "platforms": ["claude-marketplace"] },
     { "path": "./packages/bluetemberg-skills-react-patterns", "platforms": ["claude-marketplace"] },
     { "path": "./packages/bluetemberg-skills-rollback-plan", "platforms": ["claude-marketplace"] },

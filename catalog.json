@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-05T11:50:59.779Z",
+  "generated": "2026-12-01T12:32:42.773Z",
   "stackPackages": {
     "schema": 1,
     "stacks": {
@@ -880,6 +880,10 @@
         {
           "name": "nextjs-server-only-boundary",
           "description": "Default to Server Components and put 'use client' only on the smallest interactive leaf; guard secret-bearing server modules with import 'server-only'"
+        },
+        {
+          "name": "translation-safe-jsx",
+          "description": "JSX must survive the browser translating the page: text that is conditional or changes after load is the only child of its own element, as one string."
         }
       ],
       "preview": "In Next.js 15+, `params` and `searchParams` are Promises. Reading a property without `await` yields `undefined` (or a runtime warning), so the page renders with missing data instead of failing loudly. Unvalidated locale/slug values then render empty or wrong pages instead of a proper 404. - `await p"
@@ -914,6 +918,10 @@
         {
           "name": "payload-field-builder-pattern",
           "description": "Share Payload fields through builder functions that accept { overrides } and deep-merge onto a base config — never copy-paste field definitions."
+        },
+        {
+          "name": "payload-migration-rebase",
+          "description": "Rebasing a branch with a Payload migration — take main's generated files, roll back and regenerate the branch migration last, and prove the snapshot matches the config."
         },
         {
           "name": "payload-revalidation-hook-required",
@@ -1827,6 +1835,30 @@
         }
       ],
       "preview": "Use this skill at the start of a design build, before any component is written, to lock the personality so everything built afterward inherits it. This is what stops the build from drifting to stock — the constraint layer the rest of the work references. - A new project or screen is starting and the"
+    },
+    {
+      "name": "bluetemberg-skills-web-performance",
+      "version": "0.1.0",
+      "description": "Web performance skills for Bluetemberg — an interleaved Lighthouse A/B runner that keeps scores comparable, and a protocol for attributing a low score to its cause before changing code.",
+      "profiles": [
+        "frontend",
+        "fullstack"
+      ],
+      "stacks": [],
+      "platforms": [],
+      "universal": false,
+      "kind": "skills",
+      "skills": [
+        {
+          "name": "lighthouse-ab",
+          "description": "Interleaved Lighthouse A/B of two builds or URLs with the controls that keep scores comparable; reports run list, min and median. Use before claiming a change moved a Lighthouse or Web Vitals score."
+        },
+        {
+          "name": "perf-attribution",
+          "description": "Attributes a low Lighthouse score to its cause before any fix — LCP element, pre-LCP request set, main-thread and layout-shift sources. Use when a page scores low and the cause is unclear."
+        }
+      ],
+      "preview": "Use this skill when a change is supposed to make a page faster and the claim has to survive a second run. It ships `scripts/lh-ab.mjs`, a dependency-free runner that enforces the measurement protocol so no step can be skipped; the skill is the protocol around it. - \"did this make the page faster\", \""
     },
     {
       "name": "bluetemberg-skills-workspace-hygiene",

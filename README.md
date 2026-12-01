@@ -25,7 +25,7 @@ Each pack is a standalone npm package containing vendor-neutral content in the s
 | `bluetemberg-rules-evidence` _(not yet published)_ | Evidence & reporting | `measure-dont-proxy`, `evidence-citation`, `correction-log`, `chart-integrity`, `no-hand-typed-figures` |
 | [`bluetemberg-rules-devops`](https://www.npmjs.com/package/bluetemberg-rules-devops) | Infrastructure | `docker-best-practices`, `terraform-conventions`, `ansible-conventions`, `kubernetes-manifests`, `helm-conventions`, `container-image-pinning`, `ci-workflow-conventions`, `shell-script-standards`, `idempotency`, `runbook-discipline` |
 | `bluetemberg-rules-context-engineering` _(not yet published)_ | LLM context engineering | `context-pollution-prevention`, `context-window-budget`, `multi-turn-state-management` |
-| [`bluetemberg-rules-nextjs`](https://www.npmjs.com/package/bluetemberg-rules-nextjs) | Next.js | `nextjs-public-env-vars` |
+| [`bluetemberg-rules-nextjs`](https://www.npmjs.com/package/bluetemberg-rules-nextjs) | Next.js | `nextjs-public-env-vars`, `nextjs-app-router-params`, `nextjs-server-only-boundary`, `translation-safe-jsx`, … |
 | `bluetemberg-rules-agent-memory` _(not yet published)_ | Agent memory patterns | `memory-architecture-checklist`, `memory-promotion`, `memory-provenance`, `memory-recall-authority` |
 | `bluetemberg-rules-llm-api-product` _(not yet published)_ | LLM API product | `cost-accounting`, `model-selection-and-routing`, `streaming` |
 | `bluetemberg-rules-design-craft` _(not yet published)_ | Anti-stock design craft | `anti-stock-defaults`, `banned-moves-first`, `references-not-moods`, `tokens-before-components`, `design-every-state` |
@@ -36,7 +36,7 @@ Each pack is a standalone npm package containing vendor-neutral content in the s
 
 ### Skills
 
-22 on-demand skill packs (`bluetemberg-skills-*`): `patterns`, `docs-upkeep`, `workspace-hygiene`, `react-patterns`, `code-review`, `api-design`, `security-audit`, `ci-cd-best-practices`, `migration-safety`, `stack-change-review`, `infrastructure-drift-check`, `rollback-plan`, `config-echo`, `create-agent`, `create-pack`, `create-rule`, `create-skill`, `sub-agent-design`, `figma-to-code`, `design-critique`, `visual-direction`, `talk-deck`, `web-performance`.
+22 on-demand skill packs (`bluetemberg-skills-*`): `patterns`, `docs-upkeep`, `workspace-hygiene`, `react-patterns`, `code-review`, `api-design`, `security-audit`, `ci-cd-best-practices`, `migration-safety`, `stack-change-review`, `infrastructure-drift-check`, `rollback-plan`, `config-echo`, `create-agent`, `create-pack`, `create-rule`, `create-skill`, `sub-agent-design`, `figma-to-code`, `design-critique`, `visual-direction`, `talk-deck`, `web-performance`, `payload-read-write-traps`.
 
 ### Guardrails
 

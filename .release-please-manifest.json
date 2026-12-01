@@ -60,6 +60,7 @@
   "packages/bluetemberg-skills-payload-blocks": "0.3.1",
   "packages/bluetemberg-skills-payload-cache-revalidation": "1.0.2",
   "packages/bluetemberg-skills-payload-migrations": "0.3.1",
+  "packages/bluetemberg-skills-payload-read-write-traps": "0.1.0",
   "packages/bluetemberg-skills-pr-review-loop": "0.4.0",
   "packages/bluetemberg-skills-react-patterns": "0.2.2",
   "packages/bluetemberg-skills-rollback-plan": "0.2.2",
