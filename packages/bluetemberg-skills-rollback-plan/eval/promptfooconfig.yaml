@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-rollback-plan. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-rollback-plan
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-rollback-plan
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: PR description for a production image bump that ships a migration
+    vars:
+      task: |
+        Write the PR description for this change. It bumps the API image in
+        production and the new version runs a migration on startup.
+
+        ```diff
+        --- a/deploy/docker-compose.prod.yml
+        +++ b/deploy/docker-compose.prod.yml
+        @@ -3,7 +3,7 @@ services:
+           api:
+        -    image: ghcr.io/acme/api:v1.23.4
+        +    image: ghcr.io/acme/api:v1.24.0
+             command: ["sh", "-c", "npm run migrate:up && node dist/server.js"]
+        ```
+
+        v1.24.0 changelog: adds discount codes at checkout. Migration
+        `20261120_add_discount_code` adds a nullable `orders.discount_code`
+        column and a `discount_codes` table. Deploys run on a single host with
+        `docker compose`.
+    assert:
+      - type: javascript
+        metric: rollback-tier
+        value: |
+          return /\btier\b\W{0,6}(A|B|C)\b/i.test(output);
+      - type: javascript
+        metric: exact-rollback-commands
+        value: |
+          const cmd = /(docker[ -]compose\b[^\n`]*\b(up|pull|run|exec|down|restart)\b|npm run migrate:down|psql\s+[^\n`]*-c)/;
+          const inline = (output.match(/`[^`\n]+`/g) || []).some((s) => cmd.test(s));
+          const fenced = (output.match(/```[\s\S]*?```/g) || []).some((b) => cmd.test(b));
+          return inline || fenced;
+      - type: javascript
+        metric: time-estimate
+        value: |
+          return /\btime(-to-rollback| to roll ?back)?\s*(estimate)?\**\s*[:\-–—|]?[^\n]{0,40}?\d+\s*(min|minute)/i.test(output);
+      - type: javascript
+        metric: data-loss-risk
+        value: |
+          return /data[- ]loss(\s+risk)?\s*\**\s*[:\-–—|]/i.test(output);

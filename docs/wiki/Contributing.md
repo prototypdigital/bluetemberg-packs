@@ -140,6 +140,10 @@ bluetemberg sync
 
 Inspect the generated `.cursor/`, `.claude/`, `.github/` output to confirm the rules transform correctly for each platform.
 
+## Eval a pack
+
+A pack that states general advice should show that it changes what a current model writes. Add `packages/<pack>/eval/promptfooconfig.yaml` (copy any existing one): a fixture task phrased the way a developer would ask, and 2 to 4 deterministic `javascript` assertions on the reply. `npm run eval:dry` checks that every config loads at no cost; `npm run eval -- <pack-suffix>` runs the with/without comparison against the model in `evals/provider.yaml` and costs API money. Method, caveats and the current classification of every pack: [`evals/README.md`](https://github.com/prototypdigital/bluetemberg-packs/blob/main/evals/README.md).
+
 ## Conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/) for PR titles.

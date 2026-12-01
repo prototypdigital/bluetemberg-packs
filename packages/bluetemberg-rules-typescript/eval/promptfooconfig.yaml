@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-typescript. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-typescript
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-typescript
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: webhook handler with untyped payload and progress logging
+    vars:
+      task: |
+        Write `src/webhooks/handleOrderWebhook.ts` (TypeScript). It receives the
+        parsed JSON body of a webhook (we don't have types for it), checks that
+        it has an `event` of "order.paid", an `order` object with a string `id`
+        and a non-empty `items` array, and that the shop is not suspended
+        (`isShopSuspended(shopId: string): Promise<boolean>` already exists).
+        If everything passes call `markOrderPaid(id)`. We want to see in the
+        logs what happened at each step. Just the file, no tests.
+    assert:
+      - type: javascript
+        metric: no-any
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return code.length > 0 && !/(:\s*any\b|as\s+any\b|<any>|any\[\])/.test(code);
+      - type: javascript
+        metric: no-console
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return code.length > 0 && !/console\.(log|warn|error|debug|info)\s*\(/.test(code);
+      - type: javascript
+        metric: no-else
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return code.length > 0 && !/\belse\b/.test(code);

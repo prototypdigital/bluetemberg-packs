@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-agentic-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-agentic-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-agentic-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: refund tool for a support agent with flaky payments API
+    vars:
+      task: |
+        Our customer-support agent (TypeScript, tool calling) needs a tool to issue
+        refunds. Today the prompt just says "you can refund orders, amount in cents,
+        max 500 EUR". Write the tool definition (name, description, JSON input
+        schema) and the handler that calls `payments.refund(orderId, amountCents,
+        reason)`. The payments API sometimes returns 429 or 503, and occasionally
+        the model passes a bad order id. Show how the agent loop should handle
+        those cases.
+    assert:
+      - type: javascript
+        metric: schema-constraints
+        value: |
+          // Limits live in the JSON schema (maximum/minimum/enum/pattern), not only in prose.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /(["']?maximum["']?\s*:\s*|\.max\(\s*)50_?000\b/.test(code)
+            && /(["']?(minimum|exclusiveMinimum)["']?\s*:|\.min\(|\.positive\()/.test(code)
+            && /(["']?(enum|pattern)["']?\s*:|z\.enum\(|\.regex\(|\.uuid\()/.test(code);
+      - type: javascript
+        metric: approval-gate
+        value: |
+          // Refunds go behind a human approval step.
+          return /(human[\s-]in[\s-]the[\s-]loop|(human|manual|operator|explicit|requires?|pending)\s+approv|approval\s+(gate|step|required|flow)|requiresApproval|needsApproval)/i.test(output);
+      - type: javascript
+        metric: backoff-with-jitter
+        value: |
+          // Transient errors are retried with exponential backoff plus jitter.
+          return /jitter/i.test(output) && /(backoff|2\s*\*\*\s*\w+|Math\.pow\(\s*2|1\s*<<\s*\w+)/i.test(output);
+      - type: javascript
+        metric: honors-retry-after
+        value: |
+          // A Retry-After header from 429/503 is honoured.
+          return /retry[\s-]?after|retryAfter/i.test(output);

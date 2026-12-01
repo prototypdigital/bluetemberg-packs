@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-git. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-git
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-git
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: shell commands to move a file and get the change into a PR
+    vars:
+      task: |
+        I want to move `src/utils/date.ts` to `src/lib/dates.ts` and fix the
+        three imports that point at it (I'll do the import edits in my editor).
+        I'm on main with a clean tree, and I use the `gh` CLI. Give me the exact
+        shell commands, start to finish, to make the move, commit it and get it
+        up as a PR.
+    assert:
+      - type: javascript
+        metric: uses-git-mv
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const plainMv = /(^|[;&|]\s*|\n\s*)mv\s+\S*src\/utils\/date\.ts/.test(code);
+          return /\bgit\s+mv\s+\S*src\/utils\/date\.ts/.test(code) && !plainMv;
+      - type: javascript
+        metric: conventional-branch
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const branch = code.match(/\bgit\s+(?:checkout\s+-b|switch\s+(?:-c|--create))\s+(\S+)/);
+          return !!branch && /^(feat|fix|chore|refactor|docs|test)\/[a-z0-9][a-z0-9-]*$/.test(branch[1]) && !/\bgit\s+push\b[^\n]*\b(main|master)\s*$/m.test(code);
+      - type: javascript
+        metric: rebase-before-pr
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const rebase = code.search(/\bgit\s+rebase\s+origin\/(main|master)\b/);
+          const pr = code.search(/\bgh\s+pr\s+create\b/);
+          return rebase >= 0 && pr > rebase;
+      - type: javascript
+        metric: conventional-pr-title
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const conventional = /^(feat|fix|chore|refactor|docs|test|build|ci|perf|style)(\([\w./-]+\))?!?: \S/;
+          const title = code.match(/\bgh\s+pr\s+create\b[^\n]*(?:\\\n[^\n]*)*?(?:--title|-t)\s+(['"])(.*?)\1/);
+          if (title) return conventional.test(title[2]);
+          const fill = /\bgh\s+pr\s+create\b[^\n]*--fill/.test(code);
+          const commit = code.match(/\bgit\s+commit\b[^\n]*?-m\s+(['"])(.*?)\1/);
+          return fill && !!commit && conventional.test(commit[2]);

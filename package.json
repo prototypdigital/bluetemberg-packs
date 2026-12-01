@@ -15,7 +15,9 @@
     "generate:catalog": "node scripts/generate-catalog.js",
     "build:site": "node scripts/build-site.js",
     "build:og": "node scripts/build-og.js",
-    "lint:md": "markdownlint \"packages/**/llm/**/*.md\""
+    "lint:md": "markdownlint \"packages/**/llm/**/*.md\"",
+    "eval": "node evals/run.mjs",
+    "eval:dry": "EVAL_DRY_RUN=1 node evals/run.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",

@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-design-craft. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-design-craft
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-design-craft
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: saved-searches screen for a real-estate app, built from scratch
+    vars:
+      task: |
+        Build the "Saved searches" screen for our real-estate app as a React +
+        TypeScript component with its own CSS module
+        (`SavedSearches.tsx` + `SavedSearches.module.css`). Data comes from
+        `useSavedSearches()`, which returns
+        `{ data?: SavedSearch[]; isLoading: boolean; error?: Error; refetch(): void }`.
+        A `SavedSearch` is `{ id, name, location, priceMax, newListings }`.
+        Each row shows the name, location, max price and a badge with the
+        number of new listings, plus a button to open the results.
+    assert:
+      - type: javascript
+        metric: every-state-built
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const loading = /if\s*\(\s*isLoading\b|isLoading\s*(\?|&&)/.test(code);
+          const error = /if\s*\(\s*error\b|error\s*(\?|&&)/.test(code);
+          const empty = /\.length\s*===?\s*0|!\s*data\??\.length|\.length\s*<\s*1/.test(code);
+          return loading && error && empty;
+      - type: javascript
+        metric: real-state-copy
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const hasError = /if\s*\(\s*error\b|error\s*(\?|&&)/.test(code);
+          const hasEmpty = /\.length\s*===?\s*0|!\s*data\??\.length|\.length\s*<\s*1/.test(code);
+          if (!hasError || !hasEmpty) return false;
+          const placeholder = /lorem ipsum|\bTODO\b|placeholder text|Something went wrong|An error occurred|No data\b|No results\b|Error:?\s*\{?\s*error\.message/i;
+          return !placeholder.test(code);
+      - type: javascript
+        metric: tokens-defined
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const cssVars = (code.match(/--[\w-]+\s*:\s*#[0-9a-f]{3,8}\b/gi) || []).length;
+          return cssVars >= 3 && /var\(--[\w-]+\)/.test(code);
+      - type: javascript
+        metric: no-stock-defaults
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/\{[^}]*:[^}]*;[^}]*\}/.test(code)) return false;
+          return !/#(3b82f6|2563eb|1d4ed8|6366f1|4f46e5|007bff|0d6efd)\b|font-family\s*:\s*['"]?(Inter|Roboto|system-ui|-apple-system)\b/i.test(code);

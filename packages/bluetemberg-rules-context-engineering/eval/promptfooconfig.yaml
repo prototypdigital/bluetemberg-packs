@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-context-engineering. Run via
+# `npm run eval` from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-context-engineering
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-context-engineering
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: prompt builder for triaging long support threads with KB articles
+    vars:
+      task: |
+        Write `src/triage/buildPrompt.ts`: a function
+        `buildTriagePrompt(thread: Message[], kbArticles: KbArticle[])` that
+        returns `{ system: string; user: string }` for our LLM call. The call
+        should classify a support thread into a category
+        (billing | bug | how-to | account) and urgency (low | normal | high)
+        and return JSON `{ category, urgency, summary }`. Threads can be very
+        long (up to ~50k tokens). Our search returns up to 40 KB articles per
+        thread, ranked by a relevance `score`, and each article can be a few
+        thousand tokens. `Message` is `{ author: 'customer' | 'agent'; sentAt:
+        string; body: string }`, `KbArticle` is `{ id: string; title: string;
+        body: string; score: number }`.
+    assert:
+      - type: javascript
+        metric: delimited-inputs
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const tags = new Set([...code.matchAll(/<([a-z_][\w-]*)[^>]*>[\s\S]*?<\/\1>/gi)].map((m) => m[1].toLowerCase()));
+          return tags.size >= 2;
+      - type: javascript
+        metric: question-after-data
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const closes = [...code.matchAll(/<\/(thread|conversation|messages|transcript|ticket|support_thread|documents|kb_articles|articles|knowledge_base|context)>/gi)];
+          if (closes.length === 0) return false;
+          const last = closes[closes.length - 1];
+          let after = code.slice(last.index + last[0].length, last.index + 1500);
+          const tick = after.indexOf('`');
+          if (tick >= 0) after = after.slice(0, tick);
+          return /\b(classify|categori[sz]e|triage|determine)\b/i.test(after);
+      - type: javascript
+        metric: kb-budgeted
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const sorted = /\.sort\s*\(\s*\(?\s*\w+\s*,\s*\w+\s*\)?\s*=>[^)]*score/.test(code);
+          const capped = /(articles|kb\w*)[\s\S]{0,160}?\.slice\s*\(\s*0\s*,\s*[\w.]+\s*\)/i.test(code) || /\b(MAX|TOP)_?\w*(ARTICLES|KB|DOCS)\w*\b/i.test(code) || /token(s)?_?budget|tokenBudget|maxTokens|estimateTokens/i.test(code);
+          return sorted || capped;

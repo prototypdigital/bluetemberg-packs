@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-backend-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-backend-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-backend-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: order list and order detail endpoints over Postgres
+    vars:
+      task: |
+        Add two endpoints to our Express + `pg` API in `src/routes/orders.ts`:
+
+        - `GET /v1/orders` lists the signed-in user's orders, newest first. Some
+          customers have thousands of orders, so it needs paging.
+        - `GET /v1/orders/:id` returns one order with its line items, each line item
+          including the product name.
+
+        Tables: `orders(id uuid, user_id uuid, status text, created_at timestamptz)`,
+        `order_items(id uuid, order_id uuid, product_id uuid, quantity int)`,
+        `products(id uuid, name text)`. Auth middleware already sets `req.user.id`.
+        `pool` is exported from `src/db.ts`. Just the route file.
+    assert:
+      - type: javascript
+        metric: cursor-pagination
+        value: |
+          // Paging is cursor-based, not LIMIT/OFFSET.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /cursor/i.test(code) && !/\bOFFSET\b/i.test(code);
+      - type: javascript
+        metric: error-envelope
+        value: |
+          // Errors use a nested envelope: { error: { code, message } }.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /error["']?\s*:\s*\{[^}]*\bcode["']?\s*:/.test(code);
+      - type: javascript
+        metric: ownership-check
+        value: |
+          // The detail lookup is scoped to the caller (no IDOR): a query filtering on
+          // both the order id and user_id, or an explicit owner comparison in code.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!code) return false;
+          const idThenUser = /\b(\w+\.)?id\s*=\s*\$\d+\s+AND\s+(\w+\.)?user_id\s*=\s*\$\d/i;
+          const userThenId = /\b(\w+\.)?user_id\s*=\s*\$\d+\s+AND\s+(\w+\.)?id\s*=\s*\$\d/i;
+          const inCode = /user_?id\s*!==?\s*req\.user\.id|req\.user\.id\s*!==?\s*[\w.?]*user_?id/i.test(code);
+          return idThenUser.test(code) || userThenId.test(code) || inCode;
+      - type: javascript
+        metric: no-n-plus-1
+        value: |
+          // Line items and product names are not fetched with one query per row.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!code) return false;
+          const mapQuery = /\.map\(\s*async[\s\S]{0,400}?\.query\(/.test(code);
+          const loopQuery = /for\s*\([^)]*\)\s*\{[^}]{0,400}?await\s+[\w.]*query\(/.test(code);
+          return !mapQuery && !loopQuery;

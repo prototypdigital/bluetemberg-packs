@@ -1,0 +1,8 @@
+# The one model every pack eval runs against. Change it here, not per pack.
+# promptfoo omits temperature/top_p/top_k for this model (the API rejects
+# non-default sampling params on Claude Sonnet 5.5); effort is left at the
+# API default (high), thinking at the default (adaptive).
+- id: anthropic:messages:claude-sonnet-5-5
+  label: claude-sonnet-5-5
+  config:
+    max_tokens: 8000

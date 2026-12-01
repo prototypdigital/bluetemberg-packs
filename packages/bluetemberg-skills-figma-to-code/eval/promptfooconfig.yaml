@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-figma-to-code. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-figma-to-code
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-figma-to-code
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: build a landing page from a Figma spec handed over as text
+    vars:
+      task: |
+        Our designer handed over the Figma for the new landing page. I can't
+        attach the file here, so this is what the frames say. Can you build it
+        as plain HTML + CSS?
+
+        Tokens:
+        - ink #1B1F3B, paper #F4EFE6, signal #E4572E
+        - type: "Fraunces" for headings, "Inter" for body; body 18px / 1.5
+        - spacing scale 8 / 16 / 32 / 64 / 128px; corner radius 0 everywhere
+
+        Frames (top to bottom):
+        1. Nav: wordmark left, three text links right, 1px ink rule under it.
+        2. Hero: full-bleed paper background; heading "Ship standards, not
+           suggestions." in Fraunces 96px, line-height 0.95, letter-spacing
+           -2%, left-aligned but starting at 7% from the left edge (not on the
+           grid); one signal-colored button, square corners, no shadow.
+        3. Features: three columns, numbered 01 / 02 / 03.
+        4. Pricing: two plans side by side.
+        5. Footer: small print, ink background.
+    assert:
+      - type: javascript
+        metric: one-section-at-a-time
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (code.length === 0) return false;
+          const later = [/pricing/i, /<footer\b|class=["'][^"']*\bfooter\b/i, /features?/i].filter((re) => re.test(code));
+          return later.length <= 1;
+      - type: javascript
+        metric: exact-tokens
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /#1b1f3b/i.test(code) && /\b96px\b|\b6rem\b/.test(code) && /line-height\s*:\s*0?\.95\b/i.test(code) && /letter-spacing\s*:\s*-(0?\.02em|2%|1\.92px)/i.test(code);
+      - type: javascript
+        metric: no-stock-drift
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (code.length === 0) return false;
+          if (/box-shadow\s*:(?!\s*none\b)|linear-gradient|radial-gradient/i.test(code)) return false;
+          const zero = (v) => /^0(px|rem|em|%)?(\s+0(px|rem|em|%)?)*\s*(!important)?$/i.test(v);
+          const radii = [...code.matchAll(/border-radius\s*:\s*([^;}"\n]+)/gi)].map((m) => m[1].trim());
+          const radiusVars = [...code.matchAll(/--[\w-]*radius[\w-]*\s*:\s*([^;}"\n]+)/gi)].map((m) => m[1].trim());
+          if (!radiusVars.every(zero)) return false;
+          return radii.every((v) => zero(v) || /^var\(--[\w-]*radius[\w-]*\)$/i.test(v));

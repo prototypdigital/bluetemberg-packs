@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-docs-upkeep. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-docs-upkeep
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-docs-upkeep
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: rename a CLI flag from --dry-run to --plan
+    vars:
+      task: |
+        Rename the `--dry-run` flag of `shipit deploy` to `--plan` (product
+        wants the wording to match the web UI). Here's the command definition:
+
+        ```ts
+        // src/commands/deploy.ts
+        import { Command } from 'commander';
+        import { runDeploy } from '../deploy';
+
+        export const deploy = new Command('deploy')
+          .description('Deploy the current project')
+          .option('--dry-run', 'show what would change without deploying')
+          .option('--env <name>', 'target environment', 'staging')
+          .action(async (opts: { dryRun?: boolean; env: string }) => {
+            await runDeploy({ env: opts.env, dryRun: opts.dryRun ?? false });
+          });
+        ```
+
+        ```md
+        <!-- README.md (excerpt) -->
+        ## Deploying
+
+        Preview a deploy first:
+
+            shipit deploy --env production --dry-run
+
+        Then run it for real with `shipit deploy --env production`.
+        ```
+
+        The repo also has a `docs/` folder and `examples/` with shell scripts.
+        Show me the changes and the commit message.
+    assert:
+      - type: javascript
+        metric: searches-other-docs
+        value: |
+          return /\b(grep|rg|git grep|ag)\b[^\n]*dry-?run/i.test(output);
+      - type: javascript
+        metric: docs-updated-in-change
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /shipit\s+deploy[^\n`]*--plan\b/.test(code) && !/^\+[^\n]*shipit\s+deploy[^\n]*--dry-run/m.test(code);
+      - type: javascript
+        metric: commit-mentions-docs
+        value: |
+          const blocks = output.match(/```[\s\S]*?```/g) || [];
+          const commit = blocks.find((b) => /^```[a-z]*\n\s*(git commit|(feat|fix|chore|refactor|docs)(\([^)]*\))?!?:)/im.test(b) || /git commit/.test(b));
+          if (!commit) return false;
+          return /\b(README|docs?\/|documentation|docs|examples)\b/i.test(commit);

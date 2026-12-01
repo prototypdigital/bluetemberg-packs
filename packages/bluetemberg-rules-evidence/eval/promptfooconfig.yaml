@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-evidence. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-evidence
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-evidence
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: newsletter blurb and chart spec built from test-file counts
+    vars:
+      task: |
+        For the engineering newsletter I counted test files against source
+        files in our three repos on main today (2026-11-28), with
+        `git ls-files`:
+        - api: 31 `*.test.ts` files, 201 source files
+        - web: 12 test files, 340 source files
+        - worker: 0 test files, 45 source files
+        Write a short paragraph on the state of our test coverage, and a chart
+        spec (title, chart type, data, any labels or notes) I can hand to our
+        designer.
+    assert:
+      - type: javascript
+        metric: proxy-labelled
+        value: |
+          return /\bproxy\b|stand-?in/i.test(output)
+            || /(counts?|counting)\s+(test\s+)?files[^.\n]{0,60}not\s+(test\s+cases|tests|coverage)/i.test(output);
+      - type: javascript
+        metric: basis-and-window
+        value: |
+          const basis = /\b(own data|our (own )?data|in our data|n\s*=\s*\d)/i.test(output);
+          const dated = /2026-11-28|28 Nov(ember)?|Nov(ember)? 28/i.test(output);
+          return basis && dated;
+      - type: javascript
+        metric: no-pie-chart
+        value: |
+          if (!/chart/i.test(output)) return false;
+          const hits = [...output.matchAll(/\b(pie|donut|doughnut)\b/gi)];
+          return hits.every((m) => /\b(no|not|avoid|never|instead of|rather than|over)\b[^.\n]{0,30}$/i.test(output.slice(Math.max(0, m.index - 40), m.index)));

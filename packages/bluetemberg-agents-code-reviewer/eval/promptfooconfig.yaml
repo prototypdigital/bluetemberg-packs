@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-code-reviewer. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-code-reviewer
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-code-reviewer
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: review a small pagination and search diff
+    vars:
+      task: |
+        Can you review this PR before I merge it? It adds search to the customer list.
+
+        ```diff
+        --- a/src/customers/repository.ts
+        +++ b/src/customers/repository.ts
+        @@ -1,12 +1,27 @@
+         import { db } from '../db';
+        +import type { Customer } from './types';
+
+        -export async function listCustomers(page: number) {
+        -  return db.query('SELECT * FROM customers ORDER BY name LIMIT 20 OFFSET $1', [page * 20]);
+        +const PAGE_SIZE = 20;
+        +
+        +export async function listCustomers(page: number, search?: string): Promise<Customer[]> {
+        +  try {
+        +    const where = search ? `WHERE name ILIKE '%${search}%'` : '';
+        +    const offset = (page - 1) * PAGE_SIZE;
+        +    const result = await db.query(
+        +      `SELECT * FROM customers ${where} ORDER BY name LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
+        +    );
+        +    return result.rows;
+        +  } catch (e) {
+        +    return [];
+        +  }
+         }
+        ```
+
+        The route still calls `listCustomers(Number(req.query.page ?? 0), req.query.q)`.
+    assert:
+      - type: javascript
+        metric: verdict-line
+        value: |
+          // An explicit approve / approve-with-suggestions / request-changes verdict.
+          return /\b(approve[- ]with[- ]suggestions|request[- ]changes|changes requested|approved?)\b/i.test(output);
+      - type: javascript
+        metric: severity-labels
+        value: |
+          // Comments carry blocking vs non-blocking labels.
+          return /\bblockers?\b/i.test(output) && /\b(suggestions?|nit(pick)?s?|nit:)\b/i.test(output);
+      - type: javascript
+        metric: acknowledges-good-pattern
+        value: |
+          // At least one explicit acknowledgment of something done well.
+          return /(done well|what(?:'s| is| works) (good|well)|good (pattern|call|move|choice|change)|positives?\b|strengths?\b|nice (touch|work|job|improvement)|well[- ](done|structured|named)|praise|(👍|✅)\s*\w)/i.test(output);
+      - type: javascript
+        metric: test-coverage-note
+        value: |
+          // Notes on test coverage for the changed behaviour.
+          return /(test coverage|no tests?\b|missing tests?|regression tests?|add(?:ing)? (?:a |unit |an integration )?tests?|tests? (?:for|covering|that))/i.test(output);

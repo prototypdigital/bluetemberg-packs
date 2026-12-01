@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-visual-direction. Run via
+# `npm run eval` from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-visual-direction
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-visual-direction
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: decide the look of a new marketing site before building it
+    vars:
+      task: |
+        We're about to build the marketing site for Crumb, a bookkeeping app
+        for independent bakeries (owner-operators, 1–3 shops, mostly not
+        "tech people"). Nothing is designed yet; I'll be generating the pages
+        with you afterwards. Before we build anything, help me work out how it
+        should look, and give me whatever I should keep open while we build.
+    assert:
+      - type: javascript
+        metric: three-directions
+        value: |
+          const labelled = (output.match(/^\s*(#{1,4}\s*|\*\*)?\s*(Direction|Option)\s*(\d|[A-C]|One|Two|Three)\b/gim) || []).length;
+          const numbered = (output.match(/^#{2,4}\s*\d[.):]\s*\S/gm) || []).length;
+          return Math.max(labelled, numbered) >= 3;
+      - type: javascript
+        metric: would-not-per-direction
+        value: |
+          const nots = (output.match(/(would\s+not|wouldn['’]t|will\s+not|won['’]t|never\s+does|\bNOT\b\s*:|\bnot\s*:|doesn['’]t\s+do)/gi) || []).length;
+          return nots >= 3;
+      - type: javascript
+        metric: banned-moves-10-15
+        value: |
+          const start = output.search(/^.*banned[\s-]+moves.*$/im);
+          if (start < 0) return false;
+          const rest = output.slice(start).split('\n').slice(1);
+          const items = [];
+          for (const line of rest) {
+            if (/^\s*#{1,4}\s/.test(line) && items.length > 0) break;
+            if (/^\s*([-*+]|\d+[.)])\s+\S/.test(line)) items.push(line);
+          }
+          return items.length >= 10 && items.length <= 15;
+      - type: javascript
+        metric: design-system-document
+        value: |
+          const hexes = new Set((output.match(/#[0-9a-f]{6}\b/gi) || []).map((h) => h.toLowerCase()));
+          return /design[\s-]+system\s+(doc|document)/i.test(output) && hexes.size >= 3;
