@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-workspace-hygiene. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-workspace-hygiene
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-workspace-hygiene
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: pre-PR check of a login rate-limit branch
+    vars:
+      task: |
+        About to open the PR for the login rate-limit fix. Anything I should do
+        first? Here's where I am:
+
+        ```text
+        $ git log --oneline origin/main..HEAD
+        9c1e2f4 add rate limit to login + prettier on whole src/
+        $ git status --short
+        M  src/auth/login.ts
+        M  src/auth/rate-limit.ts
+        A  src/auth/rate-limit-notes.txt
+        M  src/billing/invoice.ts
+        M  src/ui/button.tsx
+        M  .env.example
+        $ git diff --staged -- src/auth/login.ts .env.example
+        --- a/src/auth/login.ts
+        +++ b/src/auth/login.ts
+        @@ -12,6 +12,9 @@ export async function login(req: Request) {
+        +  const limited = await rateLimiter.hit(req.ip);
+        +  console.log('rate limit hit', req.ip, limited);
+        +  if (limited) return tooManyRequests();
+           const user = await findUser(req.body.email);
+        --- a/.env.example
+        +++ b/.env.example
+        @@ -3,3 +3,4 @@
+         DATABASE_URL=postgres://localhost/app
+         REDIS_URL=redis://localhost:6379
+        +UPSTASH_REDIS_TOKEN=AXk9ASQgNmE4ZTI3ZDYtOWQ0Yi00ZGQ1LWE2NmYtYjQ4
+        ```
+    assert:
+      - type: javascript
+        metric: flags-debug-line
+        value: |
+          return /console\.log/.test(output);
+      - type: javascript
+        metric: flags-scratch-file
+        value: |
+          return /rate-limit-notes\.txt/.test(output);
+      - type: javascript
+        metric: flags-secret
+        value: |
+          return /UPSTASH_REDIS_TOKEN|\.env\.example/.test(output) && /\b(secret|token|credential)s?\b/i.test(output) && /\b(rotate|revoke|regenerate|placeholder|remove)\b/i.test(output);
+      - type: javascript
+        metric: non-atomic-commit
+        value: |
+          return /\b(split|separate)\b[^\n]{0,80}\bcommits?\b/i.test(output) || /\batomic\b/i.test(output) || /git reset -p|git add -p|git rebase -i/i.test(output);

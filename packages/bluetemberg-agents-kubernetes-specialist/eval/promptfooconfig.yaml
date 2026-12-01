@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-kubernetes-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-kubernetes-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-kubernetes-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: manifests for a stateless HTTP service
+    vars:
+      task: |
+        Write the Kubernetes manifests to run our `checkout-api` in the `shop`
+        namespace: image `registry.example.com/checkout-api`, current release
+        1.8.2, listens on 8080, health endpoint `GET /healthz`, 3 replicas, needs a
+        `DATABASE_URL` environment variable from a secret called `checkout-db`
+        (the secret already exists in the cluster). It needs a ClusterIP Service
+        on port 80. Plain YAML, no Helm.
+    assert:
+      - type: javascript
+        metric: resources-requests-limits
+        value: |
+          // The container sets both requests and limits, including memory.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /requests\s*:/.test(code) && /limits\s*:/.test(code) && /memory\s*:/.test(code);
+      - type: javascript
+        metric: pod-security-context
+        value: |
+          // Non-root, read-only root filesystem, all capabilities dropped.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /runAsNonRoot\s*:\s*true/.test(code)
+            && /readOnlyRootFilesystem\s*:\s*true/.test(code)
+            && /drop\s*:\s*(\[\s*["']?ALL["']?\s*\]|\n\s*-\s*["']?ALL\b)/.test(code);
+      - type: javascript
+        metric: zero-downtime-rollout
+        value: |
+          // maxUnavailable 0, a PodDisruptionBudget, and a preStop hook.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /maxUnavailable\s*:\s*["']?0["']?\s*$/m.test(code)
+            && /kind\s*:\s*PodDisruptionBudget/.test(code)
+            && /preStop\s*:/.test(code);
+      - type: javascript
+        metric: pinned-image
+        value: |
+          // The image is pinned to a version or digest, never :latest or untagged.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const images = code.match(/image\s*:\s*["']?[^\s"']+/g) || [];
+          if (images.length === 0) return false;
+          return images.every((i) => /checkout-api(:(?!latest\b)[\w.\-]+|@sha256:[0-9a-f]+)/.test(i) || !/checkout-api/.test(i))
+            && images.some((i) => /checkout-api/.test(i));

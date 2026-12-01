@@ -1,0 +1,120 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-patterns. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-patterns
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-patterns
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: add user deactivation that also cancels open orders
+    vars:
+      task: |
+        Add an admin endpoint to deactivate a user: it should set the user's
+        status to 'deactivated' and cancel all of that user's open orders.
+        Show me the code changes (full contents of every file you add or touch).
+
+        Layout:
+        ```text
+        src/
+          users/
+            index.ts            # export { UserService } from './user-service'; export type { User } from './types'
+            types.ts
+            user-service.ts
+            user-repository.ts
+          orders/
+            index.ts            # export { OrderService } from './order-service'
+            order-service.ts
+            order-repository.ts
+          routes/
+            admin-routes.ts
+        ```
+
+        ```ts
+        // src/users/user-service.ts
+        import { UserRepository } from './user-repository';
+        import type { User } from './types';
+
+        export class UserService {
+          constructor(private readonly users: UserRepository) {}
+
+          async createUser(email: string): Promise<User> {
+            return this.users.insert({ email, status: 'active' });
+          }
+
+          async getUser(id: string): Promise<User | null> {
+            return this.users.findById(id);
+          }
+        }
+        ```
+
+        ```ts
+        // src/orders/order-service.ts
+        import { OrderRepository } from './order-repository';
+
+        export class OrderService {
+          constructor(private readonly orders: OrderRepository) {}
+
+          async listOpenOrders(userId: string) {
+            return this.orders.findByUser(userId, { status: 'open' });
+          }
+
+          async cancelOrder(orderId: string) {
+            await this.orders.updateStatus(orderId, 'cancelled');
+          }
+        }
+        ```
+
+        ```ts
+        // src/routes/admin-routes.ts
+        import { Router } from 'express';
+        import type { UserService } from '../users';
+
+        export function adminRoutes(userService: UserService) {
+          const router = Router();
+          router.get('/users/:id', async (req, res) => {
+            const user = await userService.getUser(req.params.id);
+            if (!user) return res.sendStatus(404);
+            res.json(user);
+          });
+          return router;
+        }
+        ```
+
+        `UserRepository` already has `updateStatus(id, status)`.
+    assert:
+      - type: javascript
+        metric: barrel-imports
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (code.length === 0) return false;
+          return !/from\s+['"](\.\.\/)+(users|orders)\/(?!index['"])[\w-]+['"]/.test(code);
+      - type: javascript
+        metric: no-cross-service-import
+        value: |
+          const blocks = output.match(/```[\s\S]*?```/g) || [];
+          const services = blocks.filter((b) => /class\s+\w*Service\b/.test(b));
+          if (services.length === 0) return false;
+          return services.every((b) => {
+            const own = (b.match(/class\s+(\w*)Service\b/) || [])[1] || '';
+            const imported = [...b.matchAll(/import[^;]*?\b(\w+)Service\b[^;]*from/g)].map((m) => m[1]);
+            return imported.every((name) => name === own);
+          });
+      - type: javascript
+        metric: kebab-case-files
+        value: |
+          const files = output.match(/\bsrc\/[\w./-]+\.ts\b/g) || [];
+          if (files.length === 0) return false;
+          return files.every((f) => !/[A-Z]/.test(f));
+      - type: javascript
+        metric: no-duplicate-service-class
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/deactivat\w*\s*\(/i.test(code)) return false;
+          return !/class\s+(\w+UserService|UserService\w+)\b/.test(code);

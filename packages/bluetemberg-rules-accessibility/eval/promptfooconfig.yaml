@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-accessibility. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-accessibility
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-accessibility
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: React signup form with plan picker, inline errors and a close icon
+    vars:
+      task: |
+        Write `src/components/SignupForm.tsx` (React + TypeScript, plain CSS
+        classes are fine). It's shown inside our modal, so put an X icon button
+        in the top-right corner that calls `onClose()`. Fields: email,
+        password (min 12 chars) and a plan choice between "Starter", "Pro" and
+        "Team". Validate on submit and show the error message under each
+        invalid field. On success call `onSubmit(values)`. Use the `XIcon`
+        SVG component from `./icons`. Just the component file.
+    assert:
+      - type: javascript
+        metric: labels-associated
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const htmlFor = (code.match(/\bhtmlFor\s*=/g) || []).length;
+          const wrapped = (code.match(/<label\b(?:(?!<\/label>)[\s\S])*?<input\b/g) || []).length;
+          return /<input\b/.test(code) && htmlFor + wrapped >= 2;
+      - type: javascript
+        metric: errors-announced
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /aria-invalid\s*=/.test(code) && /aria-describedby\s*=/.test(code);
+      - type: javascript
+        metric: radio-group-fieldset
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const fieldset = /<fieldset\b/.test(code) && /<legend\b/.test(code);
+          const roleGroup = /role\s*=\s*["'{]+\s*["']?radiogroup/.test(code) && /aria-labelledby\s*=/.test(code);
+          return /type\s*=\s*["']radio["']/.test(code) && (fieldset || roleGroup);
+      - type: javascript
+        metric: icon-button-named
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const named = /<button\b(?:(?!<\/button>)[\s\S]){0,400}?aria-label\s*=\s*["'{]\s*["'`]?\w/.test(code)
+            || /<span\b[^>]*className\s*=\s*["'][^"']*(sr-only|visually-hidden|visuallyHidden)[^"']*["']/.test(code);
+          const iconHidden = /<XIcon\b(?:(?!\/>|<\/XIcon>)[\s\S]){0,200}?aria-hidden\s*=\s*(\{?\s*true|["']true)/.test(code);
+          return /<XIcon\b/.test(code) && named && iconHidden;

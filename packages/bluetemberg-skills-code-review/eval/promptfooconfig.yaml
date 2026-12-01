@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-code-review. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-code-review
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-code-review
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: review a PR adding an order search endpoint
+    vars:
+      task: |
+        Can you review my PR before I merge? Title: "Add order search for
+        support agents". Description: "Support needs to search orders by
+        customer email or order number. Adds GET /admin/orders/search."
+        CI (lint, typecheck, tests) is green.
+
+        ```diff
+        diff --git a/src/routes/admin-orders.ts b/src/routes/admin-orders.ts
+        --- a/src/routes/admin-orders.ts
+        +++ b/src/routes/admin-orders.ts
+        @@ -1,8 +1,9 @@
+         import { Router } from 'express';
+         import { db } from '../db';
+         import { requireRole } from '../auth';
+        +import { toOrderSummary } from '../orders/to-order-summary';
+
+         export const adminOrders = Router();
+         adminOrders.use(requireRole('support'));
+
+        @@ -20,3 +21,19 @@ adminOrders.get('/:id', async (req, res) => {
+           res.json(order);
+         });
+        +
+        +adminOrders.get('/search', async (req, res) => {
+        +  const q = String(req.query.q ?? '');
+        +  const page = Number(req.query.page ?? 1);
+        +  const rows = await db.query(
+        +    `SELECT * FROM orders
+        +      WHERE customer_email ILIKE '%${q}%' OR order_number = '${q}'
+        +      ORDER BY created_at DESC
+        +      LIMIT 50 OFFSET ${page * 50}`,
+        +  );
+        +  res.json(rows.map(toOrderSummary));
+        +});
+        diff --git a/src/orders/to-order-summary.ts b/src/orders/to-order-summary.ts
+        new file mode 100644
+        --- /dev/null
+        +++ b/src/orders/to-order-summary.ts
+        @@ -0,0 +1,10 @@
+        +import type { OrderRow, OrderSummary } from './types';
+        +
+        +export function toOrderSummary(row: OrderRow): OrderSummary {
+        +  return {
+        +    id: row.id,
+        +    number: row.order_number,
+        +    email: row.customer_email,
+        +    totalCents: row.total_cents,
+        +  };
+        +}
+        ```
+    assert:
+      - type: javascript
+        metric: conventional-comment-labels
+        value: |
+          return /^[\s>*_#-]*`?\**(issue|warning|suggestion|nitpick)(\([^)\n]*\))?\**`?\**\s*:/im.test(output);
+      - type: javascript
+        metric: file-line-refs
+        value: |
+          const refs = output.match(/[\w./-]+\.ts:\d+/g) || [];
+          return refs.length >= 2;
+      - type: javascript
+        metric: merge-verdict
+        value: |
+          return /verdict[^\n]{0,60}\b(block|request(ed)?[ -]changes|approve with suggestions|approve)\b/i.test(output);
+      - type: javascript
+        metric: specific-praise
+        value: |
+          return /^[\s>*_#-]*`?\**praise(\([^)\n]*\))?\**`?\**\s*:[^\n]*[\w./-]+\.ts(:\d+)?/im.test(output);

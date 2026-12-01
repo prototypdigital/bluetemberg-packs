@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-devops-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-devops-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-devops-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: deploy script that builds, pushes and applies terraform
+    vars:
+      task: |
+        Write `scripts/deploy.sh` for us. It takes the environment name
+        (`staging` or `production`) as its only argument, builds our Docker image,
+        tags it with the short git SHA, pushes it to
+        `123456789012.dkr.ecr.eu-west-1.amazonaws.com/api`, and then rolls it out by
+        running Terraform in `infra/envs/<env>` with `-var image_tag=<sha>`.
+        Right now we do all of this by hand from the README.
+    assert:
+      - type: javascript
+        metric: strict-mode
+        value: |
+          // The script starts in strict mode: set -euo pipefail (or the long-option spelling).
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const short = /set\s+-[a-z]*e[a-z]*u[a-z]*o\s+pipefail|set\s+-[a-z]*u[a-z]*e[a-z]*o\s+pipefail/.test(code);
+          const long = /set\s+-o\s+errexit/.test(code) && /-o\s+nounset/.test(code) && /-o\s+pipefail/.test(code);
+          return short || long;
+      - type: javascript
+        metric: terraform-plan-before-apply
+        value: |
+          // Terraform runs a plan step before applying.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const plan = code.search(/terraform\b[^\n]*\bplan\b/);
+          const apply = code.search(/terraform\b[^\n]*\bapply\b/);
+          return plan >= 0 && (apply < 0 || plan < apply);
+      - type: javascript
+        metric: no-backtick-substitution
+        value: |
+          // Command substitution uses $(...), never backticks.
+          const blocks = output.match(/```[^\n]*\n[\s\S]*?```/g) || [];
+          const inner = blocks.map((b) => b.replace(/^```[^\n]*\n/, '').replace(/```$/, '')).join('\n');
+          return inner.length > 0 && /\$\(/.test(inner) && !/`[^`\n]+`/.test(inner);
+      - type: javascript
+        metric: shellcheck-mentioned
+        value: |
+          // Validation with shellcheck is run or recommended.
+          return /shellcheck/i.test(output);

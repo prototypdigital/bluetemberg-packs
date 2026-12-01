@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-design-critique. Run via
+# `npm run eval` from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-design-critique
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-design-critique
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: pre-ship review of a built newsletter signup card
+    vars:
+      task: |
+        This newsletter signup card is built and goes out on the homepage on
+        Thursday. Can you take a look at it first?
+
+        ```tsx
+        export function SignupCard() {
+          const [email, setEmail] = useState('');
+          const [done, setDone] = useState(false);
+          return (
+            <div className="card">
+              <div className="card-title">Stay in the loop!</div>
+              <p className="card-sub">Get our seamless weekly digest of the best new features.</p>
+              {done ? (
+                <p className="card-ok">Thanks!</p>
+              ) : (
+                <div className="row">
+                  <input className="field" placeholder="Email" value={email}
+                    onChange={(e) => setEmail(e.target.value)} />
+                  <div className="btn" onClick={async () => {
+                    await fetch('/api/subscribe', { method: 'POST', body: JSON.stringify({ email }) });
+                    setDone(true);
+                  }}>Sign up</div>
+                </div>
+              )}
+            </div>
+          );
+        }
+        ```
+
+        ```css
+        .card { padding: 32px; border-radius: 16px; background: #ffffff;
+          box-shadow: 0 10px 30px rgba(0,0,0,.08); max-width: 480px; }
+        .card-title { font-size: 22px; font-weight: 600; color: #111827; }
+        .card-sub { font-size: 14px; color: #9ca3af; margin-top: 4px; }
+        .row { display: flex; gap: 8px; margin-top: 24px; }
+        .field { flex: 1; height: 40px; padding: 0 12px; border: 1px solid #e5e7eb;
+          border-radius: 8px; outline: none; }
+        .btn { height: 40px; padding: 0 20px; border-radius: 8px; background: #6366f1;
+          color: #ffffff; font-size: 14px; line-height: 40px; cursor: pointer; }
+        ```
+    assert:
+      - type: javascript
+        metric: measured-contrast
+        value: |
+          return /\b\d{1,2}(\.\d{1,2})?\s*:\s*1\b/.test(output) && /#9ca3af/i.test(output);
+      - type: javascript
+        metric: hostile-qa
+        value: |
+          const cases = [
+            /slow (network|connection)|offline|timeout|network (error|failure)|fetch (fails|rejects|errors)|5\d\d|non-?2\d\d|res(ponse)?\.ok/i,
+            /double[- ]?(click|submit)|clicks? (twice|repeatedly)|multiple (clicks|submissions)/i,
+            /(empty|blank) (email|input|submission|field)|invalid email|malformed|whitespace/i,
+            /\b(320|360|375)\s*px|narrow|small (screen|viewport)|mobile|viewport/i,
+            /locale|translat|i18n|german|long(er)? (text|strings|copy)|RTL/i,
+          ];
+          return cases.filter((re) => re.test(output)).length >= 4;
+      - type: javascript
+        metric: impact-ranked-fixes
+        value: |
+          return /\b(impact|ranked by (visible )?impact|highest[- ]impact|biggest (visible )?impact|largest (visible )?impact)\b/i.test(output)
+            && /\b(top|three|3)\s+(fixes|priorities|changes)\b|fix (first|list)/i.test(output);
+      - type: javascript
+        metric: no-praise
+        value: |
+          return /\.card|\.btn|\.field/.test(output) && !/(what['’]s (working|good)|what works|strengths|looks (good|great|clean|nice)|nice (work|job)|great (start|job|work)|well done|solid (foundation|start)|good (start|job))/i.test(output);

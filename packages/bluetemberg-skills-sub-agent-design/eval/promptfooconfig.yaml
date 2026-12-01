@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-sub-agent-design. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-sub-agent-design
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-sub-agent-design
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: split an overloaded PR-review agent into sub-agents
+    vars:
+      task: |
+        We have one LLM agent (TypeScript, our own small orchestration code, no
+        framework) that reviews pull requests: it fetches the diff from the
+        GitHub API, checks style, checks for security problems, checks test
+        coverage, and then writes one summary comment. On big PRs it runs out
+        of context and its findings are inconsistent between runs. I want to
+        split it into several agents. Can you design that and sketch the
+        TypeScript for the orchestrator and the agent interfaces, plus how we'd
+        test it?
+    assert:
+      - type: javascript
+        metric: no-any-contracts
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/\b(interface|type)\s+\w+/.test(code)) return false;
+          return !/:\s*(any|object)\b|<any>|\bany\[\]|Record<string,\s*any>/.test(code);
+      - type: javascript
+        metric: pre-postconditions
+        value: |
+          return /\bpre-?conditions?\b/i.test(output) && /\bpost-?conditions?\b/i.test(output);
+      - type: javascript
+        metric: failure-path-test
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\b(it|test)\s*\(\s*['"`][^'"`\n]*\b(fail|fails|failing|failure|error|errors|reject|rejects|throws|timeout|times out)\b/i.test(code);
+      - type: javascript
+        metric: retry-cap
+        value: |
+          return /max_?retr|maxRetr|maxAttempts|max_attempts|retry (cap|limit)|retries\s*:\s*\d|attempts\s*[<>]=?\s*\d/i.test(output);

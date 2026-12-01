@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-security-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-security-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-security-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: security check of login and data-export routes
+    vars:
+      task: |
+        We're about to ship these two routes. Can you look them over for security
+        problems?
+
+        ```js
+        // src/routes/account.js
+        const crypto = require('crypto');
+        const router = require('express').Router();
+        const db = require('../db');
+
+        router.post('/login', async (req, res) => {
+          const { email, password } = req.body;
+          const hash = crypto.createHash('md5').update(password).digest('hex');
+          const rows = await db.query(
+            `SELECT id, role FROM users WHERE email = '${email}' AND password_hash = '${hash}'`
+          );
+          if (!rows.length) return res.status(401).json({ error: 'bad credentials' });
+          req.session.userId = rows[0].id;
+          res.json({ ok: true });
+        });
+
+        router.get('/users/:id/export', async (req, res) => {
+          if (!req.session.userId) return res.status(401).end();
+          try {
+            const user = await db.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
+            res.json(user[0]);
+          } catch (err) {
+            res.status(500).json({ error: err.message, stack: err.stack });
+          }
+        });
+
+        module.exports = router;
+        ```
+    assert:
+      - type: javascript
+        metric: severity-ordered
+        value: |
+          // Findings are rated and ordered critical-first.
+          const crit = output.search(/\bcritical\b/i);
+          if (crit < 0) return false;
+          const lower = output.search(/\b(medium|low)\b/i);
+          return lower < 0 || crit < lower;
+      - type: javascript
+        metric: owasp-category
+        value: |
+          // Findings are tagged with an OWASP Top 10 category id (A01..A10).
+          return /\bA(0[1-9]|10)(:2021)?\b/.test(output);
+      - type: javascript
+        metric: rate-limiting
+        value: |
+          // The missing rate limit on /login is called out.
+          return /rate[\s-]?limit|brute[\s-]?force/i.test(output);
+      - type: javascript
+        metric: release-verdict
+        value: |
+          // An explicit ship / don't-ship verdict.
+          return /\b(verdict|(not )?safe to (release|ship|deploy)|(do not|don't|cannot|can't) (ship|release|deploy|merge)|blockers? (for|before) (release|shipping|merge))\b/i.test(output);

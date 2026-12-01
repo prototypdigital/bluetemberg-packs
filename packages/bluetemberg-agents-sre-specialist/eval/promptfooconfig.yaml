@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-sre-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-sre-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-sre-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: on-call readiness review of an availability alert
+    vars:
+      task: |
+        `checkout-api` goes into the on-call rotation next week. Our target is
+        99.9% availability over 30 days. This is the only alert we have for it so
+        far. Is this good enough?
+
+        ```yaml
+        groups:
+          - name: checkout-api
+            rules:
+              - alert: CheckoutHighErrorRate
+                expr: |
+                  sum(rate(http_requests_total{service="checkout-api",code=~"5.."}[5m]))
+                  / sum(rate(http_requests_total{service="checkout-api"}[5m])) > 0.01
+                for: 5m
+                labels:
+                  severity: critical
+                annotations:
+                  summary: "checkout-api error rate above 1%"
+        ```
+    assert:
+      - type: javascript
+        metric: burn-rate-multiwindow
+        value: |
+          // Recommends burn-rate alerting with multiple windows (fast and slow burn).
+          return /burn[\s-]?rate/i.test(output)
+            && /(multi[\s-]?window|fast[\s-]?burn|slow[\s-]?burn|long[\s-]window|short[\s-]window)/i.test(output);
+      - type: javascript
+        metric: runbook-link
+        value: |
+          // Flags that the alert must link to a runbook.
+          return /runbook/i.test(output);
+      - type: javascript
+        metric: severity-ratings
+        value: |
+          // Findings are rated blocker / recommended / optional.
+          return /\bblockers?\b/i.test(output) && /\b(recommended|optional)\b/i.test(output);
+      - type: javascript
+        metric: readiness-verdict
+        value: |
+          // A one-line readiness verdict for going on call.
+          return /\b(verdict|readiness|not (yet )?ready|(on[\s-]?call|production)[\s-]ready|safely operable|ready (for|to go on) (on[\s-]?call|the rotation))\b/i.test(output);

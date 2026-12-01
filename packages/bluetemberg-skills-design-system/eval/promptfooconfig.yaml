@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-design-system. Run via
+# `npm run eval` from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-design-system
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-design-system
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: project card with a confirm-delete modal and a link-styled action
+    vars:
+      task: |
+        Next.js 15 app, Tailwind v4, shadcn/ui set up in
+        `src/components/ui/` (button, card, badge so far), `cn` lives in
+        `src/lib/utils.ts`. Write `src/components/ProjectCard.tsx`: a card
+        showing a project's name and status. Status `active` / `paused` /
+        `archived` should each get its own colour treatment on the card's
+        border and the status pill. The card footer has an "Open" action that
+        navigates to `/projects/[id]` and should look exactly like our primary
+        button, and a "Delete" button that opens a confirmation modal with
+        Cancel / Delete; confirming calls `onDelete(id)`. Just the component
+        file (tell me if I need to add anything).
+    assert:
+      - type: javascript
+        metric: primitive-dialog
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const usesPrimitive = /from\s+['"](@\/components\/ui\/(alert-dialog|dialog)|@radix-ui\/react-(alert-dialog|dialog)|radix-ui)['"]/.test(code);
+          const handRolled = /role\s*=\s*["']dialog["']|className\s*=\s*["'][^"']*\bfixed\s+inset-0/.test(code);
+          return usesPrimitive && !handRolled;
+      - type: javascript
+        metric: cn-not-concatenation
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const concat = /className\s*=\s*\{\s*`[^`]*\$\{/.test(code) || /className\s*=\s*\{[^}]*['"]\s*\+/.test(code) || /className\s*=\s*\{\s*[\w.]+\s*(===|\?)[^}]*\?\s*['"]/.test(code);
+          return /\bcn\s*\(/.test(code) && !concat;
+      - type: javascript
+        metric: cva-variants
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\bcva\s*\(/.test(code) && /variants\s*:/.test(code);
+      - type: javascript
+        metric: aschild-link
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /<Button\b[^>]*\basChild\b[^>]*>\s*<Link\b/.test(code);

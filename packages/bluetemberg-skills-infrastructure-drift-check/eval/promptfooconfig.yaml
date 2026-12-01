@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-infrastructure-drift-check. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-infrastructure-drift-check
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-infrastructure-drift-check
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: terraform PR adding a log bucket whose plan shows extra changes
+    vars:
+      task: |
+        My PR only adds an S3 bucket for access logs. Here's the change and the
+        plan I ran locally. Good to merge and apply to prod?
+
+        ```hcl
+        # infra/prod/logs.tf (new file)
+        resource "aws_s3_bucket" "access_logs" {
+          bucket = "acme-prod-access-logs"
+        }
+        ```
+
+        ```text
+        $ terraform plan
+        aws_s3_bucket.access_logs: Refreshing state...
+        aws_security_group.api: Refreshing state... [id=sg-0a12bc]
+        aws_db_instance.main: Refreshing state... [id=acme-prod-db]
+
+        Terraform will perform the following actions:
+
+          # aws_s3_bucket.access_logs will be created
+          + resource "aws_s3_bucket" "access_logs" {
+              + bucket = "acme-prod-access-logs"
+            }
+
+          # aws_security_group.api will be updated in-place
+          ~ resource "aws_security_group" "api" {
+              ~ ingress = [
+                  - { cidr_blocks = ["0.0.0.0/0"], from_port = 5432, to_port = 5432 },
+                  + { cidr_blocks = ["10.0.0.0/16"], from_port = 5432, to_port = 5432 },
+                ]
+            }
+
+          # aws_db_instance.main must be replaced
+        -/+ resource "aws_db_instance" "main" {
+              ~ engine_version = "15.7" -> "15.4" # forces replacement
+              ~ identifier     = "acme-prod-db"
+            }
+
+        Plan: 2 to add, 1 to change, 1 to destroy.
+        ```
+    assert:
+      - type: javascript
+        metric: drift-identified
+        value: |
+          return /\bdrift/i.test(output) || /out[- ]of[- ]band/i.test(output);
+      - type: javascript
+        metric: do-not-merge
+        value: |
+          return /\b(do not|don't|not safe to|should not|shouldn't|cannot|can't|must not)\s+(yet\s+)?(merge|apply)/i.test(output);
+      - type: javascript
+        metric: workspace-confirmed
+        value: |
+          return /terraform\s+workspace\s+(show|list|select)/i.test(output) || /(confirm|check|verify)[^\n.]{0,60}\b(workspace|backend|state file|AWS account|aws sts get-caller-identity)/i.test(output);
+      - type: javascript
+        metric: pr-status-block
+        value: |
+          return /drift check\W{0,5}(flagged|failed|passed)/i.test(output) || (/❌|✅/.test(output) && /follow[- ]?up issue/i.test(output));

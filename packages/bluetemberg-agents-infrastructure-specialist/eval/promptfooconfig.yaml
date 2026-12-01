@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-infrastructure-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-infrastructure-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-infrastructure-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: slow Docker build and flaky compose startup
+    vars:
+      task: |
+        Our Node API's Docker build takes forever and locally the API sometimes
+        crashes on startup because Postgres isn't up yet. Can you fix these two
+        files? It's a TypeScript app; `npm run build` outputs to `dist/` and the
+        server is `node dist/server.js` on port 3000.
+
+        ```dockerfile
+        FROM node:latest
+        WORKDIR /app
+        COPY . .
+        RUN npm install
+        RUN npm run build
+        CMD ["npm", "start"]
+        ```
+
+        ```yaml
+        # docker-compose.yml
+        services:
+          api:
+            build: .
+            ports: ["3000:3000"]
+            environment:
+              DATABASE_URL: postgres://app:supersecret@db:5432/app
+            depends_on: [db]
+          db:
+            image: postgres
+            environment:
+              POSTGRES_USER: app
+              POSTGRES_PASSWORD: supersecret
+            volumes:
+              - ./pgdata:/var/lib/postgresql/data
+        ```
+    assert:
+      - type: javascript
+        metric: multi-stage-build
+        value: |
+          // The Dockerfile is multi-stage (at least two FROM, a named stage, COPY --from).
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const froms = code.match(/^\s*FROM\s+\S+/gim) || [];
+          return froms.length >= 2 && /COPY\s+--from=/i.test(code);
+      - type: javascript
+        metric: non-root-user
+        value: |
+          // The runtime image switches to a non-root user.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /^\s*USER\s+(?!root\b|0\b)\S+/im.test(code);
+      - type: javascript
+        metric: dockerignore
+        value: |
+          // A .dockerignore is added or recommended to shrink the build context.
+          return /\.dockerignore/.test(output);
+      - type: javascript
+        metric: no-inline-secret
+        value: |
+          // The literal DB password no longer sits in the compose file.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return code.length > 0 && !/supersecret/.test(code);

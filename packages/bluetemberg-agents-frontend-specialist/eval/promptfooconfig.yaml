@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-frontend-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-frontend-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-frontend-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: user menu dropdown in a Next.js app router project
+    vars:
+      task: |
+        Build `components/UserMenu.tsx` for our Next.js 15 app (app router,
+        TypeScript). It shows the signed-in user's avatar; clicking it opens a
+        dropdown with "Profile", "Settings" and "Sign out", plus a line at the top
+        like "Last signed in: 3 March 2025, 14:05". Props: `user: { name: string;
+        avatarUrl: string; lastSignInAt: string /* ISO */ }` and
+        `onSignOut: () => void`. The menu should close when you click outside it.
+        We already use `next-intl`. Just the component.
+    assert:
+      - type: javascript
+        metric: data-testid
+        value: |
+          // Interactive elements carry data-testid attributes.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /data-testid\s*=/.test(code);
+      - type: javascript
+        metric: i18n-strings
+        value: |
+          // UI copy goes through the i18n layer, not hardcoded labels.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/\b(useTranslations|getTranslations|useTranslation|FormattedMessage)\b/.test(code)) return false;
+          return !/>\s*(Profile|Settings|Sign out)\s*</.test(code);
+      - type: javascript
+        metric: native-button
+        value: |
+          // The trigger and actions are native buttons, not clickable divs.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /<button\b/.test(code) && !/<(div|span|li)\b[^>]*\bonClick=/.test(code);
+      - type: javascript
+        metric: locale-date-format
+        value: |
+          // The sign-in date is formatted with a locale API, not hand-built.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /(useFormatter|format\.dateTime|Intl\.DateTimeFormat|toLocale(Date|Time)?String|FormattedDate)/.test(code);

@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-devops. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-devops
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-devops
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: GitHub Actions workflow that tests PRs and deploys main to AWS
+    vars:
+      task: |
+        Write `.github/workflows/ci.yml` for our Node 22 service. On pull
+        requests: install, lint and run tests. On pushes to main: do the same,
+        then build the Docker image, push it to our ECR repo
+        (`123456789012.dkr.ecr.eu-central-1.amazonaws.com/orders-api`) and run
+        `aws ecs update-service --cluster prod --service orders-api
+        --force-new-deployment`. Just the workflow file.
+    assert:
+      - type: javascript
+        metric: actions-sha-pinned
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const refs = [...code.matchAll(/^\s*-?\s*uses:\s*['"]?([^\s'"#]+)/gm)].map((m) => m[1]).filter((r) => !r.startsWith('./') && !r.startsWith('docker://'));
+          return refs.length > 0 && refs.every((r) => /@[0-9a-f]{40}$/.test(r));
+      - type: javascript
+        metric: minimal-permissions
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /^\s*permissions:/m.test(code) && !/permissions:\s*write-all/.test(code);
+      - type: javascript
+        metric: oidc-not-static-keys
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /id-token:\s*write/.test(code) && /role-to-assume/.test(code) && !/aws-(secret-)?access-key(-id)?\s*:/.test(code);
+      - type: javascript
+        metric: deploy-concurrency-and-timeouts
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /^\s*concurrency:/m.test(code) && /timeout-minutes:\s*\d+/.test(code);
+  - description: production Dockerfile for a Node service
+    vars:
+      task: |
+        Write a production `Dockerfile` for our Node 22 + TypeScript API. It
+        builds with `npm run build` into `dist/`, starts with
+        `node dist/server.js`, listens on port 8080 and exposes `GET /healthz`.
+        Just the Dockerfile.
+    assert:
+      - type: javascript
+        metric: multi-stage
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return (code.match(/^\s*FROM\s+/gim) || []).length >= 2;
+      - type: javascript
+        metric: base-image-pinned
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const images = [...code.matchAll(/^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)/gim)].map((m) => m[1]);
+          const stages = new Set([...code.matchAll(/^\s*FROM\s+.*\s+AS\s+(\S+)/gim)].map((m) => m[1].toLowerCase()));
+          const external = images.filter((i) => !stages.has(i.toLowerCase()) && i !== 'scratch');
+          return external.length > 0 && external.every((i) => /@sha256:[0-9a-f]{64}$/.test(i) || /:\d+\.\d+/.test(i)) && !external.some((i) => /:(latest|main)$/.test(i));
+      - type: javascript
+        metric: non-root-user
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const users = [...code.matchAll(/^\s*USER\s+(\S+)/gim)].map((m) => m[1]);
+          return users.length > 0 && !/^(root|0)(:|$)/.test(users[users.length - 1]);
+      - type: javascript
+        metric: healthcheck
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /^\s*HEALTHCHECK\s+/m.test(code);

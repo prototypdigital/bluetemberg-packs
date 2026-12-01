@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-testing. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-testing
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-testing
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: vitest suite for a clock-dependent subscription status function
+    vars:
+      task: |
+        Write vitest tests for this module. Put them in
+        `src/billing/subscriptionStatus.test.ts`. Just the test file.
+
+        ```ts
+        // src/billing/subscriptionStatus.ts
+        export interface Subscription {
+          id: string;
+          userId: string;
+          plan: 'free' | 'pro' | 'team';
+          seats: number;
+          currency: 'EUR' | 'USD';
+          createdAt: Date;
+          currentPeriodEnd: Date;
+          cancelAtPeriodEnd: boolean;
+          trialEndsAt: Date | null;
+        }
+
+        const GRACE_DAYS = 3;
+        const DAY_MS = 24 * 60 * 60 * 1000;
+
+        export function getSubscriptionStatus(
+          sub: Subscription,
+        ): 'trialing' | 'active' | 'grace' | 'expired' {
+          const now = Date.now();
+          if (sub.trialEndsAt && sub.trialEndsAt.getTime() > now) return 'trialing';
+          const end = sub.currentPeriodEnd.getTime();
+          if (end > now) return 'active';
+          if (sub.cancelAtPeriodEnd) return 'expired';
+          if (now - end <= GRACE_DAYS * DAY_MS) return 'grace';
+          return 'expired';
+        }
+        ```
+    assert:
+      - type: javascript
+        metric: controlled-clock
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/\b(it|test)\s*\(/.test(code)) return false;
+          const fakeClock = /\b(vi|jest)\.(useFakeTimers|setSystemTime)\s*\(/.test(code);
+          const sleeps = /await\s+new\s+Promise[\s\S]{0,40}setTimeout|\bsleep\s*\(/.test(code);
+          return fakeClock && !sleeps;
+      - type: javascript
+        metric: no-should-names
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const titles = [...code.matchAll(/\b(?:it|test)(?:\.each\([\s\S]*?\))?\s*\(\s*(['"`])([\s\S]*?)\1/g)].map((m) => m[2]);
+          return titles.length > 0 && !titles.some((t) => /^\s*should\b/i.test(t));
+      - type: javascript
+        metric: names-state-condition
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const titles = [...code.matchAll(/\b(?:it|test)\s*\(\s*(['"`])([\s\S]*?)\1/g)].map((m) => m[2]);
+          if (titles.length === 0) return false;
+          const conditional = titles.filter((t) => /\b(when|if|given|for|while|after|before|once|unless|until)\b/i.test(t));
+          return conditional.length / titles.length >= 0.8;
+      - type: javascript
+        metric: fixture-factory
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\b(function\s+|const\s+)(create|build|make|a|an)[A-Z]?\w*(Subscription|Sub|Fixture)\w*\b/.test(code)
+            || /class\s+\w*Builder\b/.test(code);

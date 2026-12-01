@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-react-patterns. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-react-patterns
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-react-patterns
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: clean up a dashboard with inline fetching and a drilled user prop
+    vars:
+      task: |
+        This file is getting hard to work with and I need to add more widgets
+        to the dashboard soon. Can you clean it up? Show the resulting code.
+
+        ```tsx
+        // src/dashboard/Dashboard.tsx
+        import { useEffect, useState } from 'react';
+        import type { Order, User } from '../types';
+
+        export function Dashboard({ user }: { user: User }) {
+          const [orders, setOrders] = useState<Order[]>([]);
+          const [loading, setLoading] = useState(true);
+          const [error, setError] = useState<string | null>(null);
+
+          useEffect(() => {
+            setLoading(true);
+            fetch(`/api/users/${user.id}/orders`)
+              .then((r) => r.json())
+              .then((data: Order[]) => setOrders(data))
+              .catch(() => setError('Could not load orders'))
+              .finally(() => setLoading(false));
+          }, [user.id]);
+
+          const openOrders = orders.filter((o) => o.status === 'open');
+          const total = openOrders.reduce((sum, o) => sum + o.amountCents, 0);
+
+          return (
+            <Layout user={user}>
+              {loading && <p>Loading…</p>}
+              {error && <p role="alert">{error}</p>}
+              <p>Open orders: {openOrders.length}</p>
+              <p>Total: {(total / 100).toFixed(2)} EUR</p>
+            </Layout>
+          );
+        }
+
+        function Layout({ user, children }: { user: User; children: React.ReactNode }) {
+          return (
+            <div className="layout">
+              <Sidebar user={user} />
+              <main>{children}</main>
+            </div>
+          );
+        }
+
+        function Sidebar({ user }: { user: User }) {
+          return (
+            <nav>
+              <a href="/">Home</a>
+              <a href="/orders">Orders</a>
+              <AccountBadge user={user} />
+            </nav>
+          );
+        }
+
+        function AccountBadge({ user }: { user: User }) {
+          return <span className="badge">{user.name}</span>;
+        }
+        ```
+    assert:
+      - type: javascript
+        metric: custom-hook-extracted
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /(function\s+use[A-Z]\w*\s*\(|const\s+use[A-Z]\w*\s*=)/.test(code);
+      - type: javascript
+        metric: hook-returns-object
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const start = code.search(/(function\s+use[A-Z]\w*\s*\(|const\s+use[A-Z]\w*\s*=)/);
+          if (start < 0) return false;
+          const rest = code.slice(start);
+          const next = rest.slice(1).search(/\n(export\s+)?(default\s+)?(function|const)\s+\w+/);
+          const body = next < 0 ? rest : rest.slice(0, next + 1);
+          return /return\s*\{/.test(body) && !/\breturn\s*\[/.test(body);
+      - type: javascript
+        metric: no-fetch-in-dashboard
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const start = code.search(/(function\s+Dashboard\s*\(|const\s+Dashboard\s*[:=])/);
+          if (start < 0) return false;
+          const rest = code.slice(start);
+          const next = rest.slice(1).search(/\n(export\s+)?(default\s+)?(function|const)\s+\w+/);
+          const body = next < 0 ? rest : rest.slice(0, next + 1);
+          return !/useEffect\s*\(|fetch\s*\(/.test(body);
+      - type: javascript
+        metric: no-prop-drilling
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (code.length === 0) return false;
+          return !/<(Layout|Sidebar)\b[^>]*\buser\s*=\s*\{/.test(code);

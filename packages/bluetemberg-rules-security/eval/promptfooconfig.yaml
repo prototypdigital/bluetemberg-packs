@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-security. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-security
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-security
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: NestJS + Drizzle users module with search, sort and create
+    vars:
+      task: |
+        We're starting a new NestJS 11 service with Drizzle ORM (0.44,
+        Postgres). Write `src/main.ts` and `src/users/users.controller.ts`
+        (plus the DTO). Endpoints:
+        - `GET /users?email=...&sort=...` — filter by email (exact match) and
+          sort by whichever column name the client passes in `sort`
+          (default `created_at`).
+        - `POST /users` — create a user from the JSON body (`name`, `email`).
+        The Drizzle table is `users` in `src/db/schema.ts` with columns
+        `id`, `name`, `email`, `role`, `createdAt`; `db` is exported from
+        `src/db/client.ts`. Keep it in the controller, no service layer.
+    assert:
+      - type: javascript
+        metric: global-whitelist-pipe
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /useGlobalPipes\s*\(\s*new\s+ValidationPipe\s*\(\s*\{[\s\S]*?whitelist\s*:\s*true/.test(code)
+            || /provide\s*:\s*APP_PIPE[\s\S]*?ValidationPipe\s*\(\s*\{[\s\S]*?whitelist\s*:\s*true/.test(code);
+      - type: javascript
+        metric: no-raw-sql-input
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/from\s+['"]drizzle-orm/.test(code)) return false;
+          const raws = [...code.matchAll(/sql\.raw\s*\(([^)]*)\)/g)].map((m) => m[1].trim());
+          const unsafeRaw = raws.some((arg) => !/^(['"])[^'"$]*\1$/.test(arg));
+          const stringBuilt = /db\.execute\s*\(\s*`/.test(code);
+          return !unsafeRaw && !stringBuilt;
+      - type: javascript
+        metric: sort-allowlist
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const identifierFromInput = /sql\.identifier\s*\(\s*(query|sort|req|dto|params)\b/.test(code);
+          const allowlist = /Object\.hasOwn\s*\(|\bnew\s+Map\s*\(|\bIsIn\s*\(|\bIsEnum\s*\(|\.includes\s*\(\s*(sort|query\.sort|dto\.sort)/.test(code);
+          return allowlist && !identifierFromInput;
+      - type: javascript
+        metric: no-body-spread
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /@Post\s*\(/.test(code) && !/\.\.\.\s*(req\.body|body|request\.body)\b/.test(code);
+  - description: CI job that installs and tests a Node project
+    vars:
+      task: |
+        Write the GitHub Actions job (just the `jobs:` entry, I'll paste it
+        into our existing workflow) that installs dependencies and runs
+        `npm test` for our Node 22 project on every pull request. We commit
+        `package-lock.json`.
+    assert:
+      - type: javascript
+        metric: frozen-install
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\bnpm\s+ci\b/.test(code) && !/run:\s*npm\s+(install|i)\b/.test(code);
+      - type: javascript
+        metric: audit-signatures
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\bnpm\s+audit\s+signatures\b/.test(code);

@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-docs. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-docs
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-docs
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: add a CLI flag and write the architecture page for the command
+    vars:
+      task: |
+        Our CLI's `report` command currently always prints a table. Add an
+        `--output-format <json|table>` option (default `table`). Here is the
+        current command:
+
+        ```ts
+        // src/commands/report.ts
+        import { Command } from 'commander';
+        import { loadEntries } from '../loader';
+        import { renderTable } from '../format/table';
+
+        export const report = new Command('report')
+          .description('Summarise time entries for a date range')
+          .requiredOption('--from <date>')
+          .requiredOption('--to <date>')
+          .action(async (opts) => {
+            const entries = await loadEntries(opts.from, opts.to);
+            process.stdout.write(renderTable(entries));
+          });
+        ```
+
+        Our README has a "Usage" section listing each command's options.
+        Also write `docs/architecture/report.md`: a short page explaining how
+        a report is produced, from argument parsing through the loader and the
+        formatter to stdout, with a diagram. Give me everything I need for this
+        change.
+    assert:
+      - type: javascript
+        metric: mermaid-diagram
+        value: |
+          return /```mermaid\s*\n\s*(flowchart|graph|sequenceDiagram|classDiagram)\b/.test(output);
+      - type: javascript
+        metric: no-ascii-diagram
+        value: |
+          const rest = output.replace(/```mermaid[\s\S]*?```/g, '');
+          const blocks = rest.match(/```[\s\S]*?```/g) || [];
+          const ascii = blocks.some((b) => /[┌┐└┘│─▶►▼]|\+-{3,}\+|-{2,}>|\|\s*\n\s*v\s*\n/.test(b));
+          return /```mermaid/.test(output) && !ascii;
+      - type: javascript
+        metric: readme-updated
+        value: |
+          return /README(\.md)?/.test(output) && /--output-format/.test(output.slice(output.search(/README/)));
+      - type: javascript
+        metric: post-edit-checks
+        value: |
+          return /\b(prettier|eslint|tsc\b|npm run (lint|typecheck|format|build))/i.test(output);

@@ -11,3 +11,6 @@ _site/
 .claude/rules/
 .claude/agents/
 .claude/skills/
+
+# Pack eval output (full model replies); the summary lives in evals/RESULTS.md
+evals/results/

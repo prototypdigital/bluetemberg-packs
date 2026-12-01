@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-pr-links. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-pr-links
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-pr-links
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: changelog entry that references PRs and issues in two repos
+    vars:
+      task: |
+        This repo is `acme/web` on GitHub. Write the CHANGELOG.md entry for
+        v2.4.0 (Markdown). What shipped:
+        - PR 412: fix the login redirect loop on Safari. It closes issue 398.
+        - PR 415: add CSV export to the invoices page.
+        - The CSV export relies on the new `/invoices/export` endpoint from
+          PR 77 in our `acme/api` repo.
+        Reference the PRs and issues so people can find the details.
+    assert:
+      - type: javascript
+        metric: full-urls
+        value: |
+          const urls = [
+            /https:\/\/github\.com\/acme\/web\/pull\/412\b/,
+            /https:\/\/github\.com\/acme\/web\/pull\/415\b/,
+            /https:\/\/github\.com\/acme\/web\/issues\/398\b/,
+            /https:\/\/github\.com\/acme\/api\/pull\/77\b/,
+          ];
+          return urls.every((re) => re.test(output));
+      - type: javascript
+        metric: no-bare-refs
+        value: |
+          if (!/412/.test(output)) return false;
+          const prose = output
+            .replace(/\[[^\]]*\]\(https?:\/\/[^)]+\)/g, ' ')
+            .replace(/https?:\/\/\S+/g, ' ')
+            .replace(/[\w.-]+\/[\w.-]+#\d+/g, ' ');
+          return !/(^|[^\w&])#\d+\b/.test(prose) && !/\b(PR|pull request|issue)\s+#?\d+\b/i.test(prose);

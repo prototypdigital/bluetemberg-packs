@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-api-design. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-api-design
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-api-design
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: design invoice listing and refund-request endpoints
+    vars:
+      task: |
+        We're adding billing to our public REST API (Node/Express, Postgres).
+        Customers need to:
+        - see their invoices, newest first (some customers have thousands),
+        - open a single invoice,
+        - ask for a refund on an invoice, with a reason and an optional amount.
+        Refund requests can be rejected if the invoice is already refunded or
+        the amount is more than what was paid. Design the endpoints for this:
+        routes, request and response shapes, and what errors look like. No
+        implementation needed yet.
+    assert:
+      - type: javascript
+        metric: error-contract
+        value: |
+          const hasSlug = /["']?type["']?\s*:\s*["'](not_found|unauthorized|forbidden|validation_error|conflict|rate_limited|internal_error)["']/i.test(output);
+          const hasMessage = /["']?message["']?\s*:/.test(output);
+          const hasDetail = /["']?detail["']?\s*:/.test(output);
+          return hasSlug && hasMessage && hasDetail;
+      - type: javascript
+        metric: cursor-pagination
+        value: |
+          return /next_?cursor|nextCursor/i.test(output) && /has_?more|hasMore/i.test(output);
+      - type: javascript
+        metric: verbless-paths
+        value: |
+          const paths = [...output.matchAll(/\b(?:GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s`'"|)]*)/g)].map((m) => m[1]);
+          if (paths.length === 0) return false;
+          const verb = /^(create|get|fetch|list|update|delete|remove|add|make|request|submit|do|cancel|approve|reject)([-_A-Z]|$)/;
+          return paths.every((p) => p.split('/').filter(Boolean).every((seg) => !verb.test(seg)));
+      - type: javascript
+        metric: curl-example
+        value: |
+          return /\bcurl\s+(-|https?:|')/i.test(output);

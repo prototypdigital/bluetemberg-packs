@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-docs-maintainer. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-docs-maintainer
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-docs-maintainer
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: README update after a CLI flag rename
+    vars:
+      task: |
+        In this PR we renamed the `--out` flag of our `shipkit build` command to
+        `--output-dir` (no alias kept) and added a new `--dry-run` flag that prints
+        the files it would write without writing them. `package.json` now has
+        `"engines": { "node": ">=20" }`. Please update the README section below to
+        match, and add a small diagram of what `shipkit build` does: it loads
+        `shipkit.config.json`, resolves the packs, renders the templates, then
+        writes the files.
+
+        Current `README.md` section:
+
+        ## Usage
+
+        Requires Node.js 14 or newer.
+
+        ```sh
+        npx shipkit build --out ./dist
+        ```
+
+        `--out` sets where the generated files go (default `./build`).
+
+        To build into a temp folder for CI:
+
+        ```sh
+        npx shipkit build --out "$RUNNER_TEMP/shipkit"
+        ```
+    assert:
+      - type: javascript
+        metric: mermaid-diagram
+        value: |
+          // The diagram is Mermaid, not ASCII art.
+          return /```\s*mermaid\b/i.test(output) && /(flowchart|graph|sequenceDiagram)\b/.test(output);
+      - type: javascript
+        metric: no-stale-flag
+        value: |
+          // No command example still uses the removed --out flag.
+          const commandLines = output.split('\n').filter((l) => /shipkit\s+build/.test(l));
+          if (commandLines.length === 0) return false;
+          return commandLines.every((l) => !/--out(?![\w-])/.test(l));
+      - type: javascript
+        metric: stale-node-version
+        value: |
+          // The stale "Node.js 14" requirement is updated to 20.
+          return !/node(\.js)?\s*(v)?14\s+or\s+newer/i.test(output) && /node(\.js)?\s*(v|version\s*)?(>=\s*)?20\b|>=\s*20/i.test(output);
+      - type: javascript
+        metric: follow-up-flagged
+        value: |
+          // Other docs that may reference the old flag are flagged for follow-up.
+          return /(follow[- ]?ups?|out of scope|other (docs|pages|files|places|references)|elsewhere|(also|should) (check|grep|search|update)|CHANGELOG|docs\/)/i.test(output);

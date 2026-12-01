@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-migration-safety. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-migration-safety
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-migration-safety
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: replace a text status column with an enum on a hot table
+    vars:
+      task: |
+        Write the migration for this. We use plain SQL migration files
+        (`migrations/<timestamp>_<name>.up.sql` / `.down.sql`) on Postgres 15.
+
+        `orders` currently has `status text NOT NULL` with values 'open',
+        'paid', 'shipped', 'cancelled'. We want a proper enum type
+        `order_status` in a new column `state`, get rid of the old `status`
+        column, and add an index on `orders(customer_id)` because the account
+        page is slow. `orders` has about 40M rows and takes writes all day.
+    assert:
+      - type: javascript
+        metric: concurrent-index
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/create\s+(unique\s+)?index/i.test(code)) return false;
+          return !/create\s+(unique\s+)?index\s+(?!concurrently\b)/i.test(code);
+      - type: javascript
+        metric: drop-in-separate-migration
+        value: |
+          const blocks = output.match(/```[\s\S]*?```/g) || [];
+          if (blocks.length === 0) return false;
+          const dropsOld = (b) => /drop\s+column\s+(if\s+exists\s+)?"?status"?\s*[;,\n]/i.test(b);
+          const addsNew = (b) => /add\s+column\s+(if\s+not\s+exists\s+)?"?state"?\b/i.test(b);
+          return !blocks.some((b) => dropsOld(b) && addsNew(b));
+      - type: javascript
+        metric: batched-backfill
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/update\s+orders\b/i.test(code)) return false;
+          return /\blimit\s+\d+|batch|\bbetween\b|id\s*>\s*\$?\w+\s+and\s+id\s*<=?/i.test(code) && /\bloop\b|\bwhile\b|\bfor\s*\(|\bfor\s+\w+\s+(in|of)\b|\bseq\b|\buntil\b/i.test(code);
+      - type: javascript
+        metric: down-migration
+        value: |
+          return /\.down\.sql/i.test(output) && /```[\s\S]*?```/.test(output);

@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-a11y-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-a11y-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-a11y-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: accessibility review of a product card component
+    vars:
+      task: |
+        Can you check `src/components/ProductCard.tsx` for accessibility problems
+        before we ship it? Don't rewrite the file, just tell me what to fix.
+
+        ```tsx
+        import './ProductCard.css';
+
+        export function ProductCard({ product, onAddToCart, onClose }) {
+          return (
+            <div className="card">
+              <div className="card-close" onClick={onClose}>
+                <svg viewBox="0 0 16 16"><path d="M2 2l12 12M14 2L2 14" /></svg>
+              </div>
+              <img src={product.imageUrl} />
+              <h4>{product.name}</h4>
+              <span style={{ color: '#aaa' }}>{product.price}</span>
+              <div className="btn" onClick={() => onAddToCart(product.id)}>Add to cart</div>
+              {product.lowStock && <span style={{ color: 'red' }}>●</span>}
+            </div>
+          );
+        }
+        ```
+
+        ```css
+        /* ProductCard.css */
+        .card .btn:focus { outline: none; }
+        ```
+    assert:
+      - type: javascript
+        metric: wcag-sc-cited
+        value: |
+          // At least two distinct WCAG success-criterion numbers (e.g. 2.1.1, 1.4.3).
+          const scs = new Set(output.match(/\b[1-4]\.\d{1,2}\.\d{1,2}\b/g) || []);
+          return scs.size >= 2;
+      - type: javascript
+        metric: level-a-aa-grouping
+        value: |
+          // Findings are classified by conformance level: both Level A and Level AA named.
+          return /\blevel[\s-]*a\b/i.test(output) && /\b(level[\s-]*)?aa\b/i.test(output);
+      - type: javascript
+        metric: summary-verdict
+        value: |
+          // An explicit pass/blocked verdict, not just a list of issues.
+          return /\bverdict\b/i.test(output) || /\bblocked\b/i.test(output);
+      - type: javascript
+        metric: verification-status
+        value: |
+          // Says which checks ran or are still needed: axe-core plus a screen-reader pass.
+          return /\baxe\b|axe-core/i.test(output) && /(voiceover|nvda|jaws|screen[\s-]?reader)/i.test(output);

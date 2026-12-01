@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-design-engineer. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-design-engineer
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-design-engineer
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: projects list section from a written visual direction
+    vars:
+      task: |
+        Build the "Projects" section of our dashboard as a React component with a
+        plain CSS file. It lists the user's projects (name, client, last edited)
+        and links each one to `/projects/:id`. Data comes from
+        `useProjects(): { data?: Project[]; isLoading: boolean; error?: Error }`.
+
+        Visual direction from our designer: editorial, like a printed type
+        specimen. Text #1A1A1A on #F5F0E8, accent #D4A853, "Editorial New" serif
+        18px/28px for body and 48px/52px for the heading, 8px spacing grid,
+        square corners, no shadows, rows separated by 1px rules.
+    assert:
+      - type: javascript
+        metric: all-states-built
+        value: |
+          // Loading, error and empty states are all handled in code.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /isLoading/.test(code) && /\berror\b/.test(code)
+            && /(\.length\s*===?\s*0|!\s*\w+(\?\.)?\.length|\bempty\b)/i.test(code);
+      - type: javascript
+        metric: no-lorem-ipsum
+        value: |
+          // Real copy, no placeholder lorem ipsum.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return code.length > 0 && !/lorem\s+ipsum/i.test(output);
+      - type: javascript
+        metric: no-stock-drift
+        value: |
+          // Holds the tokens: no rounded corners, shadows or gradients slip in.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!code) return false;
+          const radii = code.match(/border-?radius\s*:\s*[^;,}\n]+/gi) || [];
+          const roundedRadius = radii.some((r) => !/:\s*['"]?0(px)?['"]?\s*$/i.test(r.trim()));
+          const shadows = code.match(/(box|text)-?shadow\s*:\s*[^;,}\n]+/gi) || [];
+          const hasShadow = shadows.some((s) => !/:\s*['"]?none['"]?\s*$/i.test(s.trim()));
+          return !roundedRadius && !hasShadow && !/gradient\(/i.test(code);
+      - type: javascript
+        metric: drift-check-reported
+        value: |
+          // Reports a drift check against the tokens.
+          return /\bdrift\b/i.test(output);

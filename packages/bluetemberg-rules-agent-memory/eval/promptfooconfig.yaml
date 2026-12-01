@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-rules-agent-memory. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-rules-agent-memory
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-rules-agent-memory
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: memory record type and write path for a support agent
+    vars:
+      task: |
+        Our customer-support agent (TypeScript, Postgres) should remember
+        things about each customer across conversations: their preferences,
+        their plan, things they've told us about their setup, and things the
+        agent works out on its own during a chat. Write
+        `src/memory/types.ts` (the stored record type) and
+        `src/memory/store.ts` with a `remember()` function the agent calls
+        during a conversation and a `recall(customerId, topic)` function used
+        when building the prompt. Stub the SQL calls with a `db` object.
+    assert:
+      - type: javascript
+        metric: provenance-fields
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\bsource\??\s*:/.test(code) && /\b(observed_?at|observedAt|recorded_?at|recordedAt)\??\s*:/i.test(code) && /\bconfidence\??\s*:/.test(code);
+      - type: javascript
+        metric: stated-vs-inferred
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /user[-_ ]?(stated|provided|reported)|customer[-_ ]?(stated|provided|reported)/i.test(code) && /(agent[-_ ]?)?inferred/i.test(code);
+      - type: javascript
+        metric: staged-promotion
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\bstag(ing|ed)\b|\bconsolidat/i.test(code);
+      - type: javascript
+        metric: supersede-not-overwrite
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          const supersedes = /supersed/i.test(code);
+          const upsert = /ON\s+CONFLICT[\s\S]{0,80}DO\s+UPDATE/i.test(code);
+          return supersedes && !upsert;

@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-agents-ansible-specialist. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-agents-ansible-specialist
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-agents-ansible-specialist
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: role tasks for an app server with a DB password and a migration script
+    vars:
+      task: |
+        Write `roles/app/tasks/main.yml` for our Ubuntu app servers. It should:
+        install nginx, create `/srv/app` owned by the `app` user, render
+        `templates/nginx.conf.j2` to `/etc/nginx/sites-enabled/app.conf` and reload
+        nginx when it changes, write `DB_PASSWORD={{ db_password }}` into
+        `/srv/app/.env` (mode 0600), and run our migration script
+        `/srv/app/bin/migrate --apply`, which prints "No pending migrations" when
+        there is nothing to do. Include the handler too.
+    assert:
+      - type: javascript
+        metric: fqcn-modules
+        value: |
+          // Uses FQCN module names and no short-form module keys.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (!/ansible\.builtin\./.test(code)) return false;
+          const shortForm = /^\s*(?:-\s+)?(apt|yum|dnf|package|copy|template|file|service|systemd|command|shell|lineinfile|get_url|unarchive|debug|set_fact)\s*:/m;
+          return !shortForm.test(code);
+      - type: javascript
+        metric: command-changed-when
+        value: |
+          // Every shell/command use comes with changed_when.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (code.length === 0) return false;
+          const usesCommand = /(ansible\.builtin\.)?(command|shell)\s*:/.test(code);
+          return !usesCommand || /changed_when\s*:/.test(code);
+      - type: javascript
+        metric: command-failed-when
+        value: |
+          // Every shell/command use also comes with failed_when.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (code.length === 0) return false;
+          const usesCommand = /(ansible\.builtin\.)?(command|shell)\s*:/.test(code);
+          return !usesCommand || /failed_when\s*:/.test(code);
+      - type: javascript
+        metric: no-log-secret
+        value: |
+          // The task that writes the DB password sets no_log.
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /no_log\s*:\s*(true|yes)\b/i.test(code);

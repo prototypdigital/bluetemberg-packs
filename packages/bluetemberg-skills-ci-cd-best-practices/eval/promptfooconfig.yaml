@@ -1,0 +1,72 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# With/without eval for bluetemberg-skills-ci-cd-best-practices. Run via `npm run eval`
+# from the repo root; see evals/README.md for method and cost.
+description: bluetemberg-skills-ci-cd-best-practices
+prompts:
+  - id: file://../../../evals/prompts/with-pack.json
+    label: with-pack
+  - id: file://../../../evals/prompts/without-pack.json
+    label: without-pack
+providers: file://../../../evals/provider.yaml
+defaultTest:
+  vars:
+    pack_dir: packages/bluetemberg-skills-ci-cd-best-practices
+    pack: file://../../../evals/lib/load-pack.cjs
+tests:
+  - description: rewrite a slow single-job workflow that deploys to S3
+    vars:
+      task: |
+        Our `.github/workflows/ci.yml` takes ~12 minutes and last week it
+        deployed to production even though tests were failing. Can you rewrite
+        it? Lint, tests and the S3 deploy should stay; deploy only from main.
+        Give me the full new file.
+
+        ```yaml
+        name: ci
+        on: [push, pull_request]
+        jobs:
+          ci:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
+              - uses: actions/setup-node@v4
+                with:
+                  node-version: 20
+              - run: npm ci
+              - run: npm run lint
+              - run: npm test
+                continue-on-error: true
+              - run: npm run build
+              - uses: aws-actions/configure-aws-credentials@v4
+                with:
+                  aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+                  aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+                  aws-region: eu-central-1
+              - run: aws s3 sync dist/ s3://acme-web-prod --delete
+        ```
+    assert:
+      - type: javascript
+        metric: sha-pinned-actions
+        value: |
+          const blocks = (output.match(/```[\s\S]*?```/g) || []).filter((b) => /\bjobs\s*:/.test(b));
+          if (blocks.length === 0) return false;
+          const workflow = blocks.sort((a, b) => b.length - a.length)[0];
+          const uses = [...workflow.matchAll(/\buses\s*:\s*['"]?([^\s'"#]+)/g)].map((m) => m[1]);
+          if (uses.length === 0) return false;
+          return uses.every((u) => u.startsWith('./') || /@[0-9a-f]{40}$/i.test(u) || /@sha256:[0-9a-f]{64}$/i.test(u));
+      - type: javascript
+        metric: dependency-cache
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /\bcache\s*:\s*['"]?npm\b/i.test(code) || /actions\/cache(\/restore)?@/i.test(code);
+      - type: javascript
+        metric: deploy-needs-test
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          if (/continue-on-error\s*:\s*true/i.test(code)) return false;
+          return /\bneeds\s*:[^\n]*\btest/i.test(code) || /\bneeds\s*:\s*\n(\s*-\s*\S+\s*\n)*\s*-\s*['"]?test/i.test(code);
+      - type: javascript
+        metric: oidc-not-static-keys
+        value: |
+          const code = (output.match(/```[\s\S]*?```/g) || []).join('\n');
+          return /id-token\s*:\s*write/i.test(code) && /role-to-assume/i.test(code) && !/aws-secret-access-key\s*:/i.test(code);
