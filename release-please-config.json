@@ -68,6 +68,7 @@
     "packages/bluetemberg-skills-payload-blocks": {},
     "packages/bluetemberg-skills-payload-cache-revalidation": {},
     "packages/bluetemberg-skills-payload-migrations": {},
+    "packages/bluetemberg-skills-payload-read-write-traps": {},
     "packages/bluetemberg-skills-pr-review-loop": {},
     "packages/bluetemberg-skills-react-patterns": {},
     "packages/bluetemberg-skills-rollback-plan": {},

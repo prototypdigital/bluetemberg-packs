@@ -1,0 +1,38 @@
+{
+  "name": "bluetemberg-skills-payload-read-write-traps",
+  "version": "0.1.0",
+  "description": "Payload CMS read/write traps skill for Bluetemberg — the reads and writes that return HTTP 200 with wrong data: missing locale, published-vs-draft, truncated finds, parallel locale writes, invented global defaults.",
+  "keywords": [
+    "bluetemberg-pack",
+    "skills",
+    "payload",
+    "cms"
+  ],
+  "author": "Josip Ravas (https://github.com/jravas)",
+  "contributors": [
+    "Prototyp Digital (https://prototyp.digital)"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prototypdigital/bluetemberg-packs.git",
+    "directory": "packages/bluetemberg-skills-payload-read-write-traps"
+  },
+  "bugs": {
+    "url": "https://github.com/prototypdigital/bluetemberg-packs/issues"
+  },
+  "homepage": "https://prototypdigital.github.io/bluetemberg-packs/",
+  "files": [
+    "llm/"
+  ],
+  "bluetemberg": {
+    "universal": false,
+    "profiles": [
+      "backend",
+      "fullstack"
+    ],
+    "stacks": [
+      "payload"
+    ]
+  }
+}

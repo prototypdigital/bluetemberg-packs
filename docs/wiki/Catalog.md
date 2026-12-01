@@ -151,6 +151,7 @@ Next.js rules for Bluetemberg — NEXT_PUBLIC_* env var safety.
 | `nextjs-public-env-vars` | NEXT_PUBLIC_* are inlined into the bundle at build time — never use for secrets or per-environment values. |
 | `nextjs-server-components` | Default to React Server Components; use 'use client' only at leaf interactive nodes |
 | `nextjs-server-only-boundary` | Default to Server Components and put 'use client' only on the smallest interactive leaf; guard secret-bearing server modules with import 'server-only' |
+| `translation-safe-jsx` | JSX must survive the browser translating the page: text that is conditional or changes after load is the only child of its own element, as one string. |
 
 ### bluetemberg-rules-payload
 
@@ -162,6 +163,7 @@ Payload CMS rules for Bluetemberg — collection structure, snake_case dbName, c
 | `payload-composable-access` | Build Payload access control from named role-checker functions composed with or()/and() — never inline role checks in collection config. |
 | `payload-dbname-snake-case` | Custom Payload `dbName` overrides must be snake_case — lowercase letters, digits, underscores only. |
 | `payload-field-builder-pattern` | Share Payload fields through builder functions that accept { overrides } and deep-merge onto a base config — never copy-paste field definitions. |
+| `payload-migration-rebase` | Rebasing a branch with a Payload migration — take main's generated files, roll back and regenerate the branch migration last, and prove the snapshot matches the config. |
 | `payload-revalidation-hook-required` | Every Payload collection/global read on the front end needs afterChange/afterDelete revalidation hooks gated on context.disableRevalidate — no hook means a cache that silently never busts. |
 
 ### bluetemberg-rules-pr-links
@@ -662,6 +664,15 @@ Visual direction skill for Bluetemberg — explore distinct directions, lock one
 | Skill | Description |
 | ----- | ----------- |
 | `visual-direction` | Locks a visual direction before a UI build by exploring 3 options, picking one, writing a banned-moves list + Design System Document. Use when UI keeps coming out generic or before a handoff. |
+
+### bluetemberg-skills-web-performance
+
+Web performance skills for Bluetemberg — an interleaved Lighthouse A/B runner that keeps scores comparable, and a protocol for attributing a low score to its cause before changing code.
+
+| Skill | Description |
+| ----- | ----------- |
+| `lighthouse-ab` | Interleaved Lighthouse A/B of two builds or URLs with the controls that keep scores comparable; reports run list, min and median. Use before claiming a change moved a Lighthouse or Web Vitals score. |
+| `perf-attribution` | Attributes a low Lighthouse score to its cause before any fix — LCP element, pre-LCP request set, main-thread and layout-shift sources. Use when a page scores low and the cause is unclear. |
 
 ### bluetemberg-skills-workspace-hygiene
 
