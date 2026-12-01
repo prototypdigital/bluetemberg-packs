@@ -16,6 +16,7 @@ The biggest model is not the default-correct choice. Evaluate on the **accuracy-
 
 - For a stream of mixed-difficulty requests, a **learned router** that sends easy queries to a small/cheap model and hard ones to a strong model can cut cost **more than 2×** while retaining roughly **95%** of the strong model's quality.
 - Route on predicted difficulty, with a confidence threshold and a fallback/escalation path to the strong model when the cheap model is uncertain or fails validation.
+- Keep model IDs in config, not scattered through call sites, and check them against the provider's models list when you touch the routing — IDs in examples date quickly (the ones below are current as of 2026-12).
 - Measure the router itself: track the escalation rate and the quality delta on routed-cheap traffic so a drift in either doesn't silently erode quality or savings.
 
 ## Examples
@@ -23,15 +24,15 @@ The biggest model is not the default-correct choice. Evaluate on the **accuracy-
 ```ts
 // BAD — always routing every request to the most expensive model
 const response = await client.messages.create({
-  model: 'claude-opus-4-8',  // overkill for simple extraction tasks
+  model: 'claude-fable-5-2',  // overkill for simple extraction tasks
   messages: [{ role: 'user', content: 'Extract the date from: "Meeting on June 15"' }],
 })
 
 // GOOD — route by difficulty; reserve strong model for complex tasks
 const difficulty = await router.predict(prompt)  // learned router
 const model = difficulty === 'easy'
-  ? 'claude-haiku-4-5-20251001'   // fast and cheap for simple tasks
-  : 'claude-sonnet-4-6'           // stronger model for complex reasoning
+  ? 'claude-haiku-5-5'    // fast and cheap for simple tasks
+  : 'claude-sonnet-5-5'   // stronger model for complex reasoning
 const response = await client.messages.create({ model, messages })
 ```
 

@@ -34,21 +34,18 @@ for await (const chunk of stream) {
   }
 }
 
-// GOOD — accumulate fragments, parse only on block_stop
+// GOOD — accumulate fragments; parse only once the message has finished
 let buffer = ''
 for await (const chunk of stream) {
   if (chunk.type === 'content_block_delta' && chunk.delta.type === 'input_json_delta') {
     buffer += chunk.delta.partial_json
   }
-  if (chunk.type === 'content_block_stop') {
-    if (stream.finalMessage().stop_reason === 'max_tokens') {
-      handleTruncated()  // buffer is incomplete — don't parse
-    } else {
-      const args = JSON.parse(buffer)
-      callTool(args)
-    }
-    buffer = ''
-  }
+}
+const message = await stream.finalMessage()  // a Promise; stop_reason arrives at the end
+if (message.stop_reason === 'max_tokens') {
+  handleTruncated()  // buffer is incomplete — don't parse
+} else {
+  callTool(JSON.parse(buffer))
 }
 ```
 
